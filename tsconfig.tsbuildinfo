@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/bindings.ts","./src/main.tsx","./src/components/composer/newmessagecomposer.tsx","./src/components/composer/replycomposer.tsx","./src/components/onboarding/onboarding.tsx","./src/components/search/searchpanel.tsx","./src/components/settings/settingspanel.tsx","./src/lib/api.ts","./src/stores/app.ts"],"version":"5.8.3"}

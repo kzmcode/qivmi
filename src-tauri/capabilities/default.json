@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "quiv main window capabilities",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "notification:default",
+    "window-state:default",
+    "opener:allow-open-url",
+    "dialog:allow-open",
+    "dialog:allow-save"
+  ]
+}

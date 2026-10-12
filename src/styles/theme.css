@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+/* Design tokens (requirements §3.2.2). Light values; dark overrides below. */
+:root {
+  --c-bg-chat: #ffffff;
+  --c-bg-sidebar: #eef3f7;
+  --c-accent: #2f6f98;
+  --c-button: #2f6f98;
+  --c-bubble-me: #2f6f98;
+  --c-bubble-them: #e9eef2;
+  --c-selected: #dceaf4;
+  --c-unread-badge: #2f6f98;
+  --c-text: #000000;
+  --c-text-sub: #8e8e93;
+  --c-separator: #d3dce3;
+  --c-glacier: #a9c6dc;
+  --c-avatar-1: #2f6f98;
+  --c-avatar-2: #3e7ba3;
+  --c-avatar-3: #5f87a5;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-bg-chat: #16191c;
+    --c-bg-sidebar: #22272b;
+    --c-accent: #9ec3dd;
+    --c-bubble-them: #33393e;
+    --c-selected: #1f3a4d;
+    --c-text: #ffffff;
+    --c-separator: #343a40;
+  }
+}
+
+@theme inline {
+  --color-bg-chat: var(--c-bg-chat);
+  --color-bg-sidebar: var(--c-bg-sidebar);
+  --color-accent: var(--c-accent);
+  --color-button: var(--c-button);
+  --color-bubble-me: var(--c-bubble-me);
+  --color-bubble-them: var(--c-bubble-them);
+  --color-selected: var(--c-selected);
+  --color-unread-badge: var(--c-unread-badge);
+  --color-text: var(--c-text);
+  --color-text-sub: var(--c-text-sub);
+  --color-separator: var(--c-separator);
+  --color-glacier: var(--c-glacier);
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Hiragino Sans", sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--c-text);
+  /* Transparent so the native sidebar vibrancy shows through the left pane. */
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* Text inside messages / inputs remains selectable. */
+.selectable,
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
+}
+
+/* Sidebar: translucent fallback over native vibrancy. */
+.sidebar-material {
+  background: color-mix(in srgb, var(--c-bg-sidebar) 55%, transparent);
+}
+
+/* Animations (§3.7) */
+@keyframes quiv-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes quiv-crossfade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.anim-bubble-in { animation: quiv-fade-in 150ms ease-out; }
+.anim-crossfade { animation: quiv-crossfade 200ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.tabular-nums { font-variant-numeric: tabular-nums; }
