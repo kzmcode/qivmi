@@ -1,0 +1,101 @@
+# 実装後に手動で行う作業
+
+quiv のコード実装は完了していますが、以下は人手（GitHub / Google Cloud の操作、実機での確認）が必要です。上から順に進めてください。
+
+---
+
+## 1. リポジトリと配布の準備（開発者・初回のみ）
+
+| # | 作業 | 詳細 |
+|---|------|------|
+| 1-1 | GitHub に公開リポジトリ `quiv` を作成し、このディレクトリを push | `git remote add origin git@github.com:<あなた>/quiv.git && git push -u origin main` |
+| 1-2 | GitHub に別リポジトリ `homebrew-quiv`（tap）を作成 | 公開リポジトリにする。名前は必ず `homebrew-quiv` |
+| 1-3 | `OWNER` プレースホルダーを GitHub ユーザー名に置換 | 対象：`README.md`、`packaging/homebrew-quiv/Formula/quiv.rb`、`packaging/homebrew-quiv/README.md` |
+| 1-4 | formula を tap にコピー | `packaging/homebrew-quiv/Formula/quiv.rb` → `homebrew-quiv` の `Formula/quiv.rb`。tap の README には `packaging/homebrew-quiv/README.md` を使う |
+| 1-5 | `quiv` リポジトリに Secret `TAP_GITHUB_TOKEN` を登録 | Settings → Secrets and variables → Actions。`homebrew-quiv` に対する **Contents: Read and write** 権限を持つ fine-grained PAT |
+| 1-6 | 最初のリリースタグを push | `git tag v0.1.0 && git push origin v0.1.0`。`release.yml` がビルド検証 → tarball の SHA-256 計算 → tap の `url` / `sha256`（初期値 `PLACEHOLDER`）を自動更新 |
+| 1-7 | `verify-formula` ジョブの結果を確認 | `brew audit --strict --online` の指摘（desc の文言など）が出たら formula を修正 |
+
+### バージョンを上げるとき
+
+`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` の `version` を揃えてから `vX.Y.Z` タグを push します。アプリは起動時に brew 側のバージョンが新しいと「`quiv install-app` を実行してください」というバナーを出します。
+
+---
+
+## 2. Google Cloud の設定（利用者ごと・開発者本人も必要）
+
+`quiv setup` コマンドかアプリの初回起動ウィザードが案内しますが、ブラウザでの操作は手動です（手順の詳細は `README.md` の「GCP セットアップ」）。
+
+1. プロジェクトを作成（`gcloud` がログイン済みなら `quiv setup` が自動作成）
+2. Gmail API を有効化（同上）
+3. Google Auth Platform で同意画面を設定：対象 **外部**、アプリ名 `quiv`、スコープ `gmail.modify` / `openid` / `email`
+4. **公開ステータスを「本番環境」にする（必須）**。「テスト」のままだとリフレッシュトークンが 7 日で失効し、毎週再ログインが必要になる。審査申請は不要
+5. OAuth クライアント ID を種類「**デスクトップアプリ**」で作成し、JSON をダウンロード
+6. `quiv setup` またはウィザードで JSON を取り込む（キーチェーンに保存される）。取り込み後は JSON ファイルを削除する
+7. 初回ログインで「Google はこのアプリを確認していません」と出たら「詳細」→「quiv（安全ではないページ）に移動」で進む
+
+### 任意：Pub/Sub による即時通知
+
+1. 自分のプロジェクトで Cloud Pub/Sub API を有効化
+2. Topic と pull 型 Subscription を作成
+3. Topic に `gmail-api-push@system.gserviceaccount.com` のパブリッシャー権限（`roles/pubsub.publisher`）を付与
+4. 同意画面のスコープに `https://www.googleapis.com/auth/pubsub` を追加
+5. アプリの設定 → 詳細設定で Pub/Sub を有効化し、`projects/<p>/topics/<t>` と `projects/<p>/subscriptions/<s>` を入力
+6. **アカウントを再ログイン**して pubsub スコープ付きのトークンを取り直す（設定で Pub/Sub を有効にした後の `アカウントを追加` / 再ログインで追加スコープが要求されます）
+
+---
+
+## 3. 実機での動作確認（未実施）
+
+開発環境では単体テスト（Rust 79 件）、型チェック、`tauri build --bundles app` までを確認済みです。Google の実 API と macOS の GUI が必要な以下の項目は、まだ一度も実行していません。実際の Gmail アカウントで確認してください。
+
+### 認証・初期設定
+- [ ] `quiv setup` の対話フロー（gcloud ありの自動作成と、gcloud なしの手動案内の両方）
+- [ ] `quiv setup --resume` / `quiv setup --check`
+- [ ] アプリ初回起動ウィザード：JSON のドラッグ＆ドロップ取り込み、元ファイル削除、ブラウザでのログイン（ループバック + PKCE）
+- [ ] キーチェーンへの保存（初回アクセス時に macOS のキーチェーン許可ダイアログが出る場合は「常に許可」）
+
+### 同期・閲覧
+- [ ] 初回同期：進捗バー表示、500 件取得後に一覧が使えること、再起動しても途中から再開すること
+- [ ] 本文の遅延取得（会話を開くとその会話が優先されること）
+- [ ] 1 年以上前のメール：会話の最上部までスクロールしたときの追加取得
+- [ ] 日本語メール（ISO-2022-JP / Shift_JIS）の文字化けがないこと、引用の折りたたみ
+- [ ] 「HTML で表示」：サンドボックス iframe での表示、外部画像のブロックと「この相手の画像を常に表示」。**CSP（`tauri.conf.json` の `frame-src`）で srcdoc iframe がブロックされないか**を確認
+- [ ] 添付ファイルを開く / 保存…、終了時に一時ファイルが削除されること
+- [ ] 既読同期（Gmail 側でも既読になること）
+
+### 新着・通知
+- [ ] 20 秒（アクティブ）/ 60 秒（バックグラウンド）の差分ポーリング、スリープ復帰後の即時チェック
+- [ ] macOS 通知（初回は通知の許可が必要）、Dock バッジの未読数
+- [ ] 通知クリック：Tauri の通知プラグインは macOS でクリックのコールバックを取れないため、**通知表示から 10 秒以内にアプリがアクティブになったら該当会話を開く**という代替実装にしています。体感を確認してください
+
+### 送信
+- [ ] 返信が Gmail 上で同一スレッドになること（`threadId` / `In-Reply-To` / `References`）
+- [ ] 太字・リンク・箇条書き・インライン画像（`cid:`）・添付（合計 25MB 上限）
+- [ ] 5 秒間の送信取り消し、下書きの自動保存と復元
+- [ ] オフラインで送信 → オンライン復帰時の再送
+
+### その他
+- [ ] マルチアカウント（追加・切り替え・削除、Dock バッジが全アカウント合計になること）
+- [ ] トークン失効時の「再ログインが必要です」バナー
+- [ ] ダークモード切替、サイドバーの半透明（vibrancy）、ウィンドウ位置・サイズとサイドバー幅の復元
+- [ ] `quiv install-app` / `quiv uninstall-app` / `quiv reset --all`
+- [ ] Homebrew 経由のインストール（`brew tap` → `brew install quiv`）が 15 分以内で終わること
+
+### 性能目標の計測（§4.1）
+- [ ] アイドル時メモリ 150MB 以下（アクティビティモニタで `quiv` と WebContent プロセスの合計）
+- [ ] キャッシュ済みでの起動から一覧表示まで 1 秒以内、会話切替 100ms 以内、全文検索 200ms 以内（約 1.8 万通）
+
+---
+
+## 4. 仕様上の判断・未対応事項（必要なら見直し）
+
+| 項目 | 現状 | 対応案 |
+|------|------|--------|
+| 既定で非表示にするカテゴリ | 要件の「新着（フォーラム）」を **フォーラム** と解釈し、既定ではプロモーション・ソーシャル・フォーラムを非表示にしています（「新着」= Updates は表示） | 設定画面で切り替え可能。既定を変える場合は `src-tauri/src/models.rs` の `Settings::default()` を変更 |
+| 連絡先の写真（People API） | 未実装（設定項目は「未対応・将来の機能」として無効表示） | 任意機能。実装する場合は `contacts.readonly` / `contacts.other.readonly` スコープの追加が必要 |
+| SQLCipher | `cargo` の `sqlcipher` feature として切り替え口のみ用意（鍵管理は未実装・未検証） | 任意機能 |
+| HTML メールの `<style>` | サニタイズで `<style>` ブロックを除去するため、一部のニュースレターでレイアウトが崩れます | 必要に応じて CSS のサニタイズを追加して許可 |
+| HTML 表示の高さ | スクリプト無効の iframe は内容の高さを測れないため、固定 480px（「全体を表示」で 900px） | 現状のままで可 |
+| アプリアイコン | 仮のアイコン（グレイシャー地に吹き出し 2 つ）を `assets/icon-source.png` から生成 | デザインしたアイコンを 1024×1024 PNG で用意し、`npx tauri icon <png>` で再生成。生成後 `src-tauri/icons/` の android / ios / Square* は不要なので削除 |
+| ライセンス | MIT（`LICENSE`、著作権者表記は “quiv contributors”） | 必要に応じて変更 |
