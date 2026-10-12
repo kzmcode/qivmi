@@ -183,11 +183,14 @@ impl GmailClient {
     /// Returns messages in arbitrary order; ids that 404 are skipped. Failed sub-requests due to
     /// 429/5xx are retried with exponential backoff.
     pub async fn get_messages_batch(&self, ids: &[String], format: MessageFormat) -> Result<Vec<GmailMessage>> {
-        let mut qs = url::form_urlencoded::Serializer::new(String::new());
-        for (k, v) in get_query(format) {
-            qs.append_pair(k, v);
-        }
-        let qs = qs.finish();
+        // Build in a block so the (non-Send) serializer is dropped before any await.
+        let qs = {
+            let mut ser = url::form_urlencoded::Serializer::new(String::new());
+            for (k, v) in get_query(format) {
+                ser.append_pair(k, v);
+            }
+            ser.finish()
+        };
         let mut out = Vec::with_capacity(ids.len());
         for chunk in ids.chunks(BATCH_LIMIT) {
             let mut pending: Vec<&String> = chunk.iter().collect();
