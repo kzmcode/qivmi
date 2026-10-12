@@ -128,16 +128,15 @@ pub fn run() {
             let sync = sync::SyncManager::new(handle.clone(), db.clone(), auth.clone(), http.clone());
             let sender = send::Sender::new(handle.clone(), db.clone(), sync.clone());
             app.manage(AppState { db, auth, http, sync: sync.clone(), sender });
-            // TODO(integration): enable once SyncManager::set_online_hook exists.
-            // {
-            //     let s = app.state::<AppState>().sender.clone();
-            //     sync.set_online_hook(Box::new(move || {
-            //         let s = s.clone();
-            //         tauri::async_runtime::spawn(async move {
-            //             let _ = s.flush_outbox().await;
-            //         });
-            //     }));
-            // }
+            {
+                let s = app.state::<AppState>().sender.clone();
+                sync.set_online_hook(Box::new(move || {
+                    let s = s.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = s.flush_outbox().await;
+                    });
+                }));
+            }
             sync.start();
             Ok(())
         })
