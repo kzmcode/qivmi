@@ -8,9 +8,11 @@ pub mod queries;
 pub mod search;
 
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 use crate::error::Result;
 
@@ -109,14 +111,51 @@ pub struct OutboxRow {
 impl Db {
     /// Open (creating directories/schema as needed) at `path`.
     pub fn open(path: &Path) -> Result<Db> {
-        let _ = path;
-        let _: Option<Connection> = None;
-        let _ = Mutex::new(());
-        todo!()
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let writer = Connection::open_with_flags(path, flags)?;
+        writer.busy_timeout(Duration::from_millis(5000))?;
+        writer.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;",
+        )?;
+        schema::migrate(&writer)?;
+        writer.execute_batch("PRAGMA optimize;")?;
+        let reader = Connection::open_with_flags(path, flags)?;
+        reader.busy_timeout(Duration::from_millis(5000))?;
+        reader.execute_batch("PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA query_only=1;")?;
+        Ok(Db { writer: Mutex::new(writer), reader: Mutex::new(reader) })
     }
 
     /// In-memory DB for tests (shared-cache so reader/writer see the same data).
     pub fn open_in_memory() -> Result<Db> {
-        todo!()
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let uri = format!("file:quiv-mem-{}-{}?mode=memory&cache=shared", std::process::id(), n);
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_URI
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let writer = Connection::open_with_flags(&uri, flags)?;
+        writer.busy_timeout(Duration::from_millis(5000))?;
+        writer.execute_batch("PRAGMA foreign_keys=ON;")?;
+        schema::migrate(&writer)?;
+        let reader = Connection::open_with_flags(&uri, flags)?;
+        reader.execute_batch("PRAGMA foreign_keys=ON; PRAGMA read_uncommitted=1;")?;
+        Ok(Db { writer: Mutex::new(writer), reader: Mutex::new(reader) })
+    }
+
+    pub(crate) fn w(&self) -> MutexGuard<'_, Connection> {
+        self.writer.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn r(&self) -> MutexGuard<'_, Connection> {
+        self.reader.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
+
+#[cfg(test)]
+mod tests;
