@@ -2,6 +2,8 @@
 
 quiv のコード実装は完了していますが、以下は人手（GitHub / Google Cloud の操作、実機での確認）が必要です。上から順に進めてください。
 
+> 配布の準備（§1）より前に、手元でビルドして動作確認できます。手順は [`local-testing.md`](local-testing.md) を参照してください（必要なのは §2 の Google Cloud 設定のみ）。
+
 ---
 
 ## 1. リポジトリと配布の準備（開発者・初回のみ）
@@ -97,7 +99,7 @@ quiv のコード実装は完了していますが、以下は人手（GitHub / 
 | SQLCipher | `cargo` の `sqlcipher` feature として切り替え口のみ用意（鍵管理は未実装・未検証） | 任意機能 |
 | HTML メールの `<style>` | サニタイズで `<style>` ブロックを除去するため、一部のニュースレターでレイアウトが崩れます | 必要に応じて CSS のサニタイズを追加して許可 |
 | HTML 表示の高さ | スクリプト無効の iframe は内容の高さを測れないため、固定 480px（「全体を表示」で 900px） | 現状のままで可 |
-| アプリアイコン | 仮のアイコン（グレイシャー地に吹き出し 2 つ）を `assets/icon-source.png` から生成 | デザインしたアイコンを 1024×1024 PNG で用意し、`npx tauri icon <png>` で再生成。生成後 `src-tauri/icons/` の android / ios / Square* は不要なので削除 |
+| アプリアイコン | 支給のアイコン（濃紺地に光るリング）を macOS のアイコングリッド（1024px キャンバスに 824px の本体）に合わせて `assets/icon-source.png` に配置し、生成済み | 差し替える場合は 1024×1024 PNG を用意し、`npx tauri icon <png>` で再生成。生成後 `src-tauri/icons/` の android / ios / Square* / StoreLogo は不要なので削除 |
 | ライセンス | MIT（`LICENSE`、著作権者表記は “quiv contributors”） | 必要に応じて変更 |
 
 ---
