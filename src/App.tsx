@@ -5,7 +5,6 @@ import { useAppEvents } from "./lib/events";
 import { useApp } from "./stores/app";
 import { AccountSwitcher } from "./components/AccountSwitcher/AccountSwitcher";
 import { ChatView } from "./components/ChatView/ChatView";
-import { Modal } from "./components/common/Modal";
 import { ComposeIcon, GearIcon, SearchIcon } from "./components/common/Icons";
 import { NewMessageComposer } from "./components/Composer/NewMessageComposer";
 import { ConversationList } from "./components/ConversationList/ConversationList";
@@ -190,19 +189,13 @@ export default function App() {
       </main>
 
       {overlay === "search" && accountId && (
-        <Modal onClose={close} top>
           <SearchPanel accountId={accountId} onClose={close} />
-        </Modal>
       )}
       {overlay === "compose" && accountId && (
-        <Modal onClose={close}>
           <NewMessageComposer accountId={accountId} onClose={close} />
-        </Modal>
       )}
       {overlay === "settings" && (
-        <Modal onClose={close} width={560}>
           <SettingsPanel onClose={close} />
-        </Modal>
       )}
     </div>
   );
