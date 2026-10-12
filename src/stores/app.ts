@@ -17,6 +17,9 @@ interface AppState {
   syncStatus: Record<string, SyncStatus>;
   /** Shown when the brew-installed version is newer than the running one. */
   updateAvailable: string | null;
+  /** Conversation list search filter (name/address). */
+  listFilter: string;
+  setListFilter: (v: string) => void;
 
   setAccounts: (a: AccountInfo[]) => void;
   setCurrentAccount: (id: string | null) => void;
@@ -39,6 +42,8 @@ export const useApp = create<AppState>((set) => ({
   settings: null,
   syncStatus: {},
   updateAvailable: null,
+  listFilter: "",
+  setListFilter: (listFilter) => set({ listFilter }),
 
   setAccounts: (accounts) =>
     set((s) => ({
