@@ -47,7 +47,7 @@ quiv のコード実装は完了していますが、以下は人手（GitHub / 
 
 ## 3. 実機での動作確認（未実施）
 
-開発環境では単体テスト（Rust 79 件）、型チェック、`tauri build --bundles app` までを確認済みです。Google の実 API と macOS の GUI が必要な以下の項目は、まだ一度も実行していません。実際の Gmail アカウントで確認してください。
+開発環境では単体テスト（Rust 82 件）、型チェック、`tauri build --bundles app` までを確認済みです。Google の実 API と macOS の GUI が必要な以下の項目は、まだ一度も実行していません。実際の Gmail アカウントで確認してください。
 
 ### 認証・初期設定
 - [ ] `quiv setup` の対話フロー（gcloud ありの自動作成と、gcloud なしの手動案内の両方）
@@ -99,3 +99,9 @@ quiv のコード実装は完了していますが、以下は人手（GitHub / 
 | HTML 表示の高さ | スクリプト無効の iframe は内容の高さを測れないため、固定 480px（「全体を表示」で 900px） | 現状のままで可 |
 | アプリアイコン | 仮のアイコン（グレイシャー地に吹き出し 2 つ）を `assets/icon-source.png` から生成 | デザインしたアイコンを 1024×1024 PNG で用意し、`npx tauri icon <png>` で再生成。生成後 `src-tauri/icons/` の android / ios / Square* は不要なので削除 |
 | ライセンス | MIT（`LICENSE`、著作権者表記は “quiv contributors”） | 必要に応じて変更 |
+
+---
+
+## 5. セキュリティ
+
+セキュリティレビューの結果と、残存リスク・実機確認項目は [`security-review.md`](security-review.md) を参照してください。公開前に GitHub Actions のサードパーティアクションをコミット SHA で固定することを推奨します。

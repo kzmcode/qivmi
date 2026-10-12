@@ -44,7 +44,7 @@ pub fn build_auth_url(client_id: &str, redirect_uri: &str, scopes: &[&str], stat
 #[derive(Debug, PartialEq, Eq)]
 pub enum RedirectParams {
     Code { code: String, state: String },
-    Error(String),
+    Error { error: String, state: String },
 }
 
 /// Parse the request line of a loopback redirect (`GET /?code=..&state=.. HTTP/1.1`).
@@ -68,8 +68,8 @@ pub fn parse_redirect_request(request: &str) -> Option<RedirectParams> {
             _ => {}
         }
     }
-    if let Some(e) = err {
-        return Some(RedirectParams::Error(e));
+    if let Some(error) = err {
+        return Some(RedirectParams::Error { error, state });
     }
     code.map(|code| RedirectParams::Code { code, state })
 }
@@ -93,16 +93,25 @@ fn html_page(ok: bool) -> String {
 
 /// Accept connections on `listener` until one carries the OAuth redirect; reply with an HTML page.
 /// Verifies `state`. Returns the authorization code.
+///
+/// Any local process can connect to the loopback port, so requests whose `state` doesn't match
+/// are answered and ignored (they can't abort the login), and each connection gets a short read
+/// timeout so an idle connection can't stall the accept loop.
 pub async fn wait_for_code(listener: &TcpListener, expected_state: &str) -> Result<String> {
     loop {
         let (mut sock, _) = listener.accept().await?;
         let mut buf = Vec::new();
         let mut tmp = [0u8; 2048];
-        while buf.len() < 16 * 1024 && !buf.windows(4).any(|w| w == b"\r\n\r\n") {
-            match sock.read(&mut tmp).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => buf.extend_from_slice(&tmp[..n]),
+        let read_all = async {
+            while buf.len() < 16 * 1024 && !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                match sock.read(&mut tmp).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                }
             }
+        };
+        if tokio::time::timeout(std::time::Duration::from_secs(5), read_all).await.is_err() {
+            continue;
         }
         let req = String::from_utf8_lossy(&buf).into_owned();
         match parse_redirect_request(&req) {
@@ -112,7 +121,15 @@ pub async fn wait_for_code(listener: &TcpListener, expected_state: &str) -> Resu
                     .await;
                 continue;
             }
-            Some(RedirectParams::Error(e)) => {
+            Some(RedirectParams::Error { state, .. }) | Some(RedirectParams::Code { state, .. })
+                if state != expected_state =>
+            {
+                let _ = sock.write_all(html_page(false).as_bytes()).await;
+                let _ = sock.shutdown().await;
+                log::warn!("ignored OAuth redirect with mismatched state");
+                continue;
+            }
+            Some(RedirectParams::Error { error: e, .. }) => {
                 let _ = sock.write_all(html_page(false).as_bytes()).await;
                 let _ = sock.shutdown().await;
                 return Err(if e == "access_denied" {
@@ -121,12 +138,7 @@ pub async fn wait_for_code(listener: &TcpListener, expected_state: &str) -> Resu
                     Error::Other(format!("Google の認可でエラーが発生しました: {e}"))
                 });
             }
-            Some(RedirectParams::Code { code, state }) => {
-                if state != expected_state {
-                    let _ = sock.write_all(html_page(false).as_bytes()).await;
-                    let _ = sock.shutdown().await;
-                    return Err(Error::Other("認可レスポンスの state が一致しません。もう一度お試しください。".into()));
-                }
+            Some(RedirectParams::Code { code, .. }) => {
                 let _ = sock.write_all(html_page(true).as_bytes()).await;
                 let _ = sock.shutdown().await;
                 return Ok(code);
@@ -154,7 +166,7 @@ mod tests {
         );
         assert_eq!(
             parse_redirect_request("GET /?error=access_denied&state=abc HTTP/1.1\r\n\r\n"),
-            Some(RedirectParams::Error("access_denied".into()))
+            Some(RedirectParams::Error { error: "access_denied".into(), state: "abc".into() })
         );
         assert_eq!(parse_redirect_request("GET /favicon.ico HTTP/1.1\r\n\r\n"), None);
     }
@@ -163,5 +175,26 @@ mod tests {
     fn auth_url_has_required_params() {
         let u = build_auth_url("cid", "http://127.0.0.1:1234", &["a", "b"], "st", "ch");
         assert!(u.contains("access_type=offline") && u.contains("prompt=consent") && u.contains("scope=a+b"));
+    }
+
+    #[tokio::test]
+    async fn mismatched_state_does_not_abort_login() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = tokio::spawn(async move {
+            for req in [
+                "GET /?error=access_denied&state=forged HTTP/1.1\r\n\r\n",
+                "GET /?code=evil&state=forged HTTP/1.1\r\n\r\n",
+                "GET /?code=good&state=expected HTTP/1.1\r\n\r\n",
+            ] {
+                let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+                s.write_all(req.as_bytes()).await.unwrap();
+                let mut out = Vec::new();
+                let _ = s.read_to_end(&mut out).await;
+            }
+        });
+        let code = wait_for_code(&listener, "expected").await.unwrap();
+        assert_eq!(code, "good");
+        client.await.unwrap();
     }
 }

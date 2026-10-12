@@ -89,6 +89,60 @@ pub fn http_client() -> reqwest::Client {
         .expect("http client")
 }
 
+/// Whether the main webview may navigate to `url`: only the app's own content (bundled assets,
+/// the Vite dev server in debug builds) and the srcdoc/data/blob frames used for HTML mail.
+/// Anything else (a link in an email, a redirect) must never load inside the app window.
+fn is_internal_url(url: &url::Url) -> bool {
+    match url.scheme() {
+        "tauri" | "about" | "data" | "blob" => true,
+        "http" | "https" => {
+            let host = url.host_str().unwrap_or("");
+            host == "tauri.localhost" || (cfg!(debug_assertions) && host == "localhost" && url.port() == Some(1420))
+        }
+        _ => false,
+    }
+}
+
+/// Open http(s)/mailto links in the user's default browser / mail app.
+fn open_externally(app: &tauri::AppHandle, url: &url::Url) {
+    use tauri_plugin_opener::OpenerExt;
+    if matches!(url.scheme(), "http" | "https" | "mailto") {
+        if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
+            log::warn!("failed to open {url}: {e}");
+        }
+    }
+}
+
+/// Main window from tauri.conf.json (`create: false`) plus navigation guards: links clicked in
+/// sandboxed HTML mail (`target=_blank`) arrive as new-window requests and are opened in the
+/// external browser instead of a new in-app webview.
+fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+        .expect("main window config");
+    let nav_handle = app.handle().clone();
+    let popup_handle = app.handle().clone();
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .on_navigation(move |url| {
+            if is_internal_url(url) {
+                return true;
+            }
+            open_externally(&nav_handle, url);
+            false
+        })
+        .on_new_window(move |url, _features| {
+            open_externally(&popup_handle, &url);
+            tauri::webview::NewWindowResponse::Deny
+        })
+        .build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = specta_builder();
@@ -120,6 +174,7 @@ pub fn run() {
         .setup(move |app| {
             builder.mount_events(app);
             let handle = app.handle().clone();
+            create_main_window(app)?;
 
             std::fs::create_dir_all(paths::data_dir())?;
             let db = Arc::new(db::Db::open(&paths::db_path())?);
@@ -162,6 +217,16 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn navigation_guard() {
+        let ok = |u: &str| super::is_internal_url(&url::Url::parse(u).unwrap());
+        assert!(ok("tauri://localhost/index.html"));
+        assert!(ok("about:srcdoc"));
+        assert!(!ok("https://evil.example.com/"));
+        assert!(!ok("file:///etc/passwd"));
+        assert!(!ok("http://localhost:8080/"));
+    }
+
     #[test]
     fn export_bindings() {
         super::export_bindings("../src/bindings.ts");

@@ -31,6 +31,33 @@ pub struct OutgoingMail {
     pub attachments: Vec<OutgoingPart>,
 }
 
+/// Collapse CR/LF and other control characters to spaces so a header value can never start a
+/// new header line (e.g. a received subject decoded to "x\r\nBcc: attacker@…" being reused in a
+/// reply).
+fn single_line(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string()
+}
+
+/// Validate a bare address: no whitespace/control chars or address-list syntax.
+fn check_address(a: &str) -> crate::error::Result<()> {
+    let a = a.trim();
+    let bad = a.is_empty()
+        || a.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '<' | '>' | ',' | ';' | '"'))
+        || a.matches('@').count() != 1;
+    if bad {
+        return Err(Error::Invalid(format!("メールアドレスの形式が正しくありません: {}", single_line(a))));
+    }
+    Ok(())
+}
+
+/// MIME type tokens only (type/subtype with RFC 6838 restricted-name chars).
+pub(crate) fn safe_mime(mt: &str) -> Option<&str> {
+    let mt = mt.trim();
+    let (t, sub) = mt.split_once('/')?;
+    let ok = |x: &str| !x.is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric() || "!#$&-^_.+".contains(c));
+    (ok(t) && ok(sub)).then_some(mt)
+}
+
 fn strip_angle(s: &str) -> &str {
     s.trim().trim_start_matches('<').trim_end_matches('>').trim()
 }
@@ -70,6 +97,12 @@ pub fn build_message(mail: &OutgoingMail) -> crate::error::Result<Vec<u8>> {
     if mail.to.iter().chain(mail.cc.iter()).all(|a| a.trim().is_empty()) {
         return Err(Error::Invalid("no recipients".into()));
     }
+    check_address(&mail.from_email)?;
+    for a in mail.to.iter().chain(mail.cc.iter()).filter(|a| !a.trim().is_empty()) {
+        check_address(a)?;
+    }
+    let subject = single_line(&mail.subject);
+    let from_name = mail.from_name.as_deref().map(single_line);
     let domain = mail
         .from_email
         .rsplit_once('@')
@@ -78,10 +111,10 @@ pub fn build_message(mail: &OutgoingMail) -> crate::error::Result<Vec<u8>> {
         .unwrap_or("quiv.local");
     let mut b = MessageBuilder::new()
         .from(Address::new_address(
-            mail.from_name.as_deref().filter(|n| !n.trim().is_empty()),
+            from_name.as_deref().filter(|n| !n.is_empty()),
             mail.from_email.trim(),
         ))
-        .subject(mail.subject.as_str())
+        .subject(subject.as_str())
         .message_id(format!("{}@{}", random_hex(), domain));
     if !mail.to.is_empty() {
         b = b.to(addr_list(&mail.to));
@@ -118,11 +151,11 @@ pub fn build_message(mail: &OutgoingMail) -> crate::error::Result<Vec<u8>> {
                 .content_id
                 .as_deref()
                 .map(strip_angle)
-                .filter(|c| !c.is_empty())
+                .filter(|c| !c.is_empty() && !c.chars().any(|ch| ch.is_control() || ch.is_whitespace()))
                 .map(|c| c.to_string())
                 .unwrap_or_else(|| format!("{}@quiv.local", random_hex()));
             parts.push(
-                MimePart::new(img.mime_type.as_str(), img.data.as_slice())
+                MimePart::new(safe_mime(&img.mime_type).unwrap_or("application/octet-stream").to_string(), img.data.as_slice())
                     .inline()
                     .cid(cid),
             );
@@ -134,12 +167,9 @@ pub fn build_message(mail: &OutgoingMail) -> crate::error::Result<Vec<u8>> {
     } else {
         let mut parts = vec![body];
         for a in &mail.attachments {
-            let mt = if a.mime_type.trim().is_empty() {
-                guess_mime(&a.filename)
-            } else {
-                a.mime_type.clone()
-            };
-            parts.push(MimePart::new(mt, a.data.as_slice()).attachment(a.filename.as_str()));
+            let mt = safe_mime(&a.mime_type).map(str::to_string).unwrap_or_else(|| guess_mime(&a.filename));
+            let filename = single_line(&a.filename);
+            parts.push(MimePart::new(mt, a.data.as_slice()).attachment(filename));
         }
         MimePart::new("multipart/mixed", parts)
     };
@@ -187,6 +217,31 @@ pub fn guess_mime(filename: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn simple(to: &str, subject: &str) -> OutgoingMail {
+        OutgoingMail {
+            from_email: "a@b.com".into(),
+            from_name: Some("A\r\nBcc: x@evil.com".into()),
+            to: vec![to.into()],
+            cc: vec![],
+            subject: subject.into(),
+            text: "t".into(),
+            html: "<p>t</p>".into(),
+            in_reply_to: None,
+            references: None,
+            inline_images: vec![],
+            attachments: vec![],
+        }
+    }
+
+    #[test]
+    fn header_injection_is_neutralized() {
+        let raw = build_message(&simple("x@y.com", "Re: hi\r\nBcc: evil@z.com")).unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(!text.lines().any(|l| l.to_ascii_lowercase().starts_with("bcc:")), "{text}");
+        assert!(build_message(&simple("x@y.com\r\nBcc: evil@z.com", "s")).is_err());
+        assert!(build_message(&simple("a@b, c@d", "s")).is_err());
+    }
     use mail_parser::{MessageParser, MimeHeaders};
 
     fn base() -> OutgoingMail {

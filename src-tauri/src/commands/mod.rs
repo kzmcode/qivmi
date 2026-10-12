@@ -134,6 +134,26 @@ fn sanitize_filename(name: &str) -> String {
     }
 }
 
+/// Mark a file written from an untrusted email attachment with `com.apple.quarantine`, so
+/// Gatekeeper / LaunchServices treat it as downloaded content (warns before running apps,
+/// scripts, `.terminal` files, archives containing apps, …). Mirrors what Mail.app does.
+/// `LSFileQuarantineEnabled` in Info.plist does the same automatically; this is a fallback.
+fn quarantine(path: &Path) {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let value = format!("0083;{secs:x};quiv;");
+    match std::process::Command::new("/usr/bin/xattr")
+        .args(["-w", "com.apple.quarantine", &value])
+        .arg(path)
+        .status()
+    {
+        Ok(s) if s.success() => {}
+        other => log::warn!("failed to set quarantine attribute on {}: {other:?}", path.display()),
+    }
+}
+
 fn is_client_secret_name(name: &str) -> bool {
     name.starts_with("client_secret") && name.ends_with(".json")
 }
@@ -363,7 +383,18 @@ pub async fn get_message_html(state: State<'_, AppState>, message_id: i64) -> Cm
         let client = state.sync.client(&msg.account_id);
         match client.get_attachment(&att.message_gmail_id, &att.gmail_attachment_id).await {
             Ok(bytes) if bytes.len() <= MAX_INLINE_IMAGE_BYTES => {
-                let mime = att.mime_type.clone().unwrap_or_else(|| crate::mime::build::guess_mime(&att.filename));
+                // The MIME type comes from the (untrusted) message and is inserted into already
+                // sanitized HTML, so only accept a plain image/* token.
+                let guessed = crate::mime::build::guess_mime(&att.filename);
+                let mime = att
+                    .mime_type
+                    .as_deref()
+                    .and_then(crate::mime::build::safe_mime)
+                    .unwrap_or(&guessed)
+                    .to_ascii_lowercase();
+                if !mime.starts_with("image/") {
+                    continue;
+                }
                 let uri = format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes));
                 html = replace_cid(&html, cid, &uri);
             }
@@ -421,6 +452,7 @@ pub async fn open_attachment(app: AppHandle, state: State<'_, AppState>, attachm
     tokio::fs::create_dir_all(&dir).await.map_err(Error::from)?;
     let path = dir.join(sanitize_filename(&att.filename));
     tokio::fs::write(&path, bytes).await.map_err(Error::from)?;
+    quarantine(&path);
     app.opener()
         .open_path(path.to_string_lossy().to_string(), None::<&str>)
         .map_err(|e| Error::Other(e.to_string()))?;
@@ -433,6 +465,7 @@ pub async fn open_attachment(app: AppHandle, state: State<'_, AppState>, attachm
 pub async fn save_attachment(state: State<'_, AppState>, attachment_id: i64, dest_path: String) -> CmdResult<()> {
     let (_, bytes) = download_attachment(&state, attachment_id).await?;
     tokio::fs::write(&dest_path, bytes).await.map_err(Error::from)?;
+    quarantine(Path::new(&dest_path));
     Ok(())
 }
 
