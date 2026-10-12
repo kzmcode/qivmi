@@ -43,6 +43,7 @@ log = "0.4"
 clap = { version = "4", features = ["derive"] }
 thiserror = "2"
 base64 = "0.22"
+sha2 = "0.10"
 rand = "0.8"
 dirs = "5"
 url = "2"
@@ -57,3 +58,6 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util", "macros", "rt"] }
