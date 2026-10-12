@@ -1,5 +1,15 @@
 //! Filesystem locations (usable from both GUI and CLI).
 use std::path::PathBuf;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+pub fn ensure_private_dir(path: &std::path::Path) -> std::io::Result<()> {
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+}
+
+pub fn restrict_file(path: &std::path::Path) -> std::io::Result<()> {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+}
 
 /// ~/Library/Application Support/quiv
 pub fn data_dir() -> PathBuf {

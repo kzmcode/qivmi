@@ -49,6 +49,10 @@ dirs = "5"
 url = "2"
 futures = "0.3"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Already used by keyring; service-wide deletion also finds tokens whose DB was reset.
+security-framework = "3.7"
+
 [features]
 sqlcipher = ["rusqlite/bundled-sqlcipher"]
 

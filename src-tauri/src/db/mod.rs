@@ -8,6 +8,7 @@ pub mod queries;
 pub mod search;
 
 use std::path::Path;
+use std::os::unix::fs::OpenOptionsExt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -112,7 +113,20 @@ impl Db {
     /// Open (creating directories/schema as needed) at `path`.
     pub fn open(path: &Path) -> Result<Db> {
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
+            crate::paths::ensure_private_dir(dir)?;
+        }
+        // Create privately before SQLite opens it; also repair permissions on existing DBs.
+        std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).mode(0o600).open(path)?;
+        crate::paths::restrict_file(path)?;
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let mut name = path.as_os_str().to_os_string();
+            name.push(suffix);
+            let sidecar = std::path::PathBuf::from(name);
+            match crate::paths::restrict_file(&sidecar) {
+                Ok(()) => {},
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                Err(e) => return Err(e.into()),
+            }
         }
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_CREATE
@@ -120,7 +134,7 @@ impl Db {
         let writer = Connection::open_with_flags(path, flags)?;
         writer.busy_timeout(Duration::from_millis(5000))?;
         writer.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;",
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;",
         )?;
         schema::migrate(&writer)?;
         writer.execute_batch("PRAGMA optimize;")?;
@@ -154,6 +168,17 @@ impl Db {
 
     pub(crate) fn r(&self) -> MutexGuard<'_, Connection> {
         self.reader.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Remove deleted pages and old WAL snapshots while no app reader can hold a snapshot.
+    pub(crate) fn purge_deleted(&self, writer: &Connection) -> Result<()> {
+        let _reader = self.r();
+        writer.execute_batch("VACUUM;")?;
+        let busy: i64 = writer.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+        if busy != 0 {
+            return Err(crate::error::Error::Other("削除済みデータの消去を完了できませんでした。再試行してください。".into()));
+        }
+        Ok(())
     }
 }
 

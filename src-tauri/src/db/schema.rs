@@ -3,7 +3,7 @@ use rusqlite::Connection;
 
 use crate::error::Result;
 
-pub const CURRENT_VERSION: i64 = 1;
+pub const CURRENT_VERSION: i64 = 2;
 
 const V1: &str = r#"
 CREATE TABLE accounts (
@@ -125,6 +125,17 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         tx.execute_batch(V1)?;
         tx.commit()?;
         conn.execute_batch("PRAGMA user_version = 1")?;
+    }
+    if v < 2 {
+        // Rebuild removes old FTS tombstones. FTS secure-delete covers future index updates.
+        conn.execute_batch("INSERT INTO messages_fts(messages_fts) VALUES('rebuild');
+            INSERT INTO messages_fts(messages_fts, rank) VALUES('secure-delete', 1);
+            VACUUM;")?;
+        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+        if busy != 0 {
+            return Err(crate::error::Error::Other("既存 DB の消去処理を完了できませんでした".into()));
+        }
+        conn.execute_batch("PRAGMA user_version = 2;")?;
     }
     Ok(())
 }

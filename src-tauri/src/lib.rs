@@ -147,6 +147,8 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
 pub fn run() {
     let builder = specta_builder();
 
+    paths::ensure_private_dir(&paths::log_dir()).expect("private log directory");
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
@@ -176,7 +178,7 @@ pub fn run() {
             let handle = app.handle().clone();
             create_main_window(app)?;
 
-            std::fs::create_dir_all(paths::data_dir())?;
+            paths::ensure_private_dir(&paths::data_dir())?;
             let db = Arc::new(db::Db::open(&paths::db_path())?);
             let http = http_client();
             let auth = Arc::new(auth::AuthManager::new(http.clone()));

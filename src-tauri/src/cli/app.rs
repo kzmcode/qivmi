@@ -4,7 +4,6 @@ use std::process::Command;
 
 use super::util::*;
 use crate::auth::keychain;
-use crate::db::Db;
 use crate::paths;
 
 /// The `X.app` bundle containing `exe` (…/X.app/Contents/MacOS/bin), if any.
@@ -102,14 +101,6 @@ pub fn reset(all: bool, yes: bool) -> i32 {
     }
 
     let mut failed = false;
-    // Read account ids before the DB is deleted.
-    let mut account_ids: Vec<String> = vec![];
-    if all && paths::db_path().exists() {
-        match Db::open(&paths::db_path()).and_then(|d| d.list_accounts()) {
-            Ok(a) => account_ids = a.into_iter().map(|a| a.id).collect(),
-            Err(e) => eprintln!("アカウント一覧を読めませんでした（キーチェーンのトークンは一部残る可能性があります）: {e}"),
-        }
-    }
     let mut dirs_to_remove = vec![paths::data_dir()];
     if all {
         dirs_to_remove.push(paths::log_dir());
@@ -127,15 +118,9 @@ pub fn reset(all: bool, yes: bool) -> i32 {
         }
     }
     if all {
-        for id in &account_ids {
-            if let Err(e) = keychain::delete_refresh_token(id) {
-                failed = true;
-                eprintln!("リフレッシュトークンを削除できません ({id}): {e}");
-            }
-        }
-        if let Err(e) = keychain::delete_client() {
+        if let Err(e) = keychain::delete_all() {
             failed = true;
-            eprintln!("クライアント情報を削除できません: {e}");
+            eprintln!("キーチェーンの認証情報を削除できません: {e}");
         } else {
             println!("キーチェーンの認証情報を削除しました。");
         }

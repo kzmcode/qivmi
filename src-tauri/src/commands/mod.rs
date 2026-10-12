@@ -138,7 +138,7 @@ fn sanitize_filename(name: &str) -> String {
 /// Gatekeeper / LaunchServices treat it as downloaded content (warns before running apps,
 /// scripts, `.terminal` files, archives containing apps, …). Mirrors what Mail.app does.
 /// `LSFileQuarantineEnabled` in Info.plist does the same automatically; this is a fallback.
-fn quarantine(path: &Path) {
+fn quarantine(path: &Path) -> crate::error::Result<()> {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -149,9 +149,25 @@ fn quarantine(path: &Path) {
         .arg(path)
         .status()
     {
-        Ok(s) if s.success() => {}
-        other => log::warn!("failed to set quarantine attribute on {}: {other:?}", path.display()),
+        Ok(s) if s.success() => Ok(()),
+        other => Err(Error::Other(format!("添付ファイルに安全属性を設定できませんでした: {other:?}"))),
     }
+}
+
+/// Apply quarantine before writing untrusted bytes, including when overwriting a saved file.
+fn write_attachment(path: &Path, bytes: &[u8]) -> crate::error::Result<()> {
+    write_attachment_with(path, bytes, quarantine)
+}
+
+fn write_attachment_with(path: &Path, bytes: &[u8], protect: impl FnOnce(&Path) -> crate::error::Result<()>) -> crate::error::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    protect(path)?;
+    file.set_len(0)?;
+    file.write_all(bytes)?;
+    Ok(())
 }
 
 fn is_client_secret_name(name: &str) -> bool {
@@ -272,9 +288,7 @@ pub async fn list_accounts(state: State<'_, AppState>) -> CmdResult<Vec<AccountI
 #[specta::specta]
 pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, account_id: String) -> CmdResult<()> {
     state.sync.remove_account(&account_id);
-    if let Err(e) = state.auth.logout(&account_id).await {
-        log::warn!("logout failed: {e}");
-    }
+    state.auth.logout(&account_id).await?;
     state.db.delete_account(&account_id)?;
     emit_accounts_changed(&app);
     state.sync.refresh_badge();
@@ -448,11 +462,11 @@ async fn download_attachment(state: &AppState, attachment_id: i64) -> Result<(cr
 #[specta::specta]
 pub async fn open_attachment(app: AppHandle, state: State<'_, AppState>, attachment_id: i64) -> CmdResult<()> {
     let (att, bytes) = download_attachment(&state, attachment_id).await?;
-    let dir = crate::paths::temp_attachment_dir().join(att.id.to_string());
-    tokio::fs::create_dir_all(&dir).await.map_err(Error::from)?;
+    let dir = crate::paths::temp_attachment_dir().join(format!("{}-{:032x}", att.id, rand::random::<u128>()));
+    crate::paths::ensure_private_dir(&crate::paths::temp_attachment_dir()).map_err(Error::from)?;
+    crate::paths::ensure_private_dir(&dir).map_err(Error::from)?;
     let path = dir.join(sanitize_filename(&att.filename));
-    tokio::fs::write(&path, bytes).await.map_err(Error::from)?;
-    quarantine(&path);
+    write_attachment(&path, &bytes)?;
     app.opener()
         .open_path(path.to_string_lossy().to_string(), None::<&str>)
         .map_err(|e| Error::Other(e.to_string()))?;
@@ -464,8 +478,7 @@ pub async fn open_attachment(app: AppHandle, state: State<'_, AppState>, attachm
 #[specta::specta]
 pub async fn save_attachment(state: State<'_, AppState>, attachment_id: i64, dest_path: String) -> CmdResult<()> {
     let (_, bytes) = download_attachment(&state, attachment_id).await?;
-    tokio::fs::write(&dest_path, bytes).await.map_err(Error::from)?;
-    quarantine(Path::new(&dest_path));
+    write_attachment(Path::new(&dest_path), &bytes)?;
     Ok(())
 }
 
@@ -581,6 +594,36 @@ pub async fn check_app_update() -> CmdResult<Option<AppUpdateInfo>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quarantine_failure_preserves_existing_file() {
+        let dir = std::env::temp_dir().join(format!("quiv-quarantine-failure-{:032x}", rand::random::<u128>()));
+        crate::paths::ensure_private_dir(&dir).unwrap();
+        let path = dir.join("existing.txt");
+        std::fs::write(&path, b"original").unwrap();
+        let result = write_attachment_with(&path, b"untrusted", |_| Err(Error::Other("quarantine failed".into())));
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+        let new_path = dir.join("new.txt");
+        assert!(write_attachment_with(&new_path, b"untrusted", |_| Err(Error::Other("quarantine failed".into()))).is_err());
+        assert!(std::fs::read(&new_path).unwrap().is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn attachment_has_quarantine_and_private_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("quiv-quarantine-{:032x}", rand::random::<u128>()));
+        crate::paths::ensure_private_dir(&dir).unwrap();
+        let path = dir.join("test.txt");
+        write_attachment(&path, b"test attachment").unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        let attr = std::process::Command::new("/usr/bin/xattr").args(["-p", "com.apple.quarantine"]).arg(&path).output().unwrap();
+        assert!(attr.status.success());
+        assert!(String::from_utf8(attr.stdout).unwrap().starts_with("0083;"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"test attachment");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn reply_subjects() {

@@ -75,6 +75,83 @@ fn now() -> u128 {
 }
 
 #[test]
+fn account_deletion_scrubs_db_wal_and_preserves_other_account() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("quiv-purge-test-{}", now()));
+    let path = dir.join("quiv.db");
+    let db = Db::open(&path).unwrap();
+    db.upsert_account(ACC, "me@example.com", None).unwrap();
+    db.upsert_account("other", "other@example.com", None).unwrap();
+    let (mid, conv, _) = db.upsert_message(&msg("deleted", "peer@example.com", 1)).unwrap();
+    let marker = "SensitiveDeletedBodyUniqueMarker";
+    db.set_message_body(mid, &marker.repeat(200), None, Some("<p>private HTML</p>"), false, &[]).unwrap();
+    db.save_draft(conv, "SensitiveDeletedDraftUniqueMarker").unwrap();
+    db.outbox_push(ACC, Some(conv), b"SensitiveDeletedOutboxUniqueMarker", None).unwrap();
+    let mut other = msg("keep", "kept@example.com", 2);
+    other.account_id = "other".into();
+    let (other_id, _, _) = db.upsert_message(&other).unwrap();
+    db.set_message_body(other_id, "kept searchable body", None, None, false, &[]).unwrap();
+    assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+    for file in [&path, &path.with_extension("db-wal"), &path.with_extension("db-shm")] {
+        assert_eq!(std::fs::metadata(file).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    db.delete_account(ACC).unwrap();
+    assert_eq!(db.count_messages(ACC).unwrap(), 0);
+    assert_eq!(db.count_messages("other").unwrap(), 1);
+    let hits = db.search(&SearchQuery { account_id: "other".into(), text: Some("searchable".into()), date_from: None, date_to: None, limit: None }).unwrap();
+    assert_eq!(hits.len(), 1);
+    let check = || {
+        for file in [&path, &path.with_extension("db-wal")] {
+            let bytes = std::fs::read(file).unwrap_or_default();
+            for value in [marker, "SensitiveDeletedDraftUniqueMarker", "SensitiveDeletedOutboxUniqueMarker"] {
+                assert!(!bytes.windows(value.len()).any(|b| b == value.as_bytes()), "deleted content remains in {}", file.display());
+            }
+        }
+    };
+    check();
+    drop(db);
+    check();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let reopened = Db::open(&path).unwrap();
+    assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    drop(reopened);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn opening_legacy_db_scrubs_previous_deletions() {
+    let dir = std::env::temp_dir().join(format!("quiv-legacy-purge-test-{}", now()));
+    let path = dir.join("quiv.db");
+    let marker = "LegacyDeletedSecret_zqv";
+    {
+        let db = Db::open(&path).unwrap();
+        db.w().execute_batch("PRAGMA secure_delete=OFF; PRAGMA user_version=1;
+            INSERT INTO messages_fts(messages_fts, rank) VALUES('secure-delete', 0);").unwrap();
+        db.upsert_account(ACC, "me@example.com", None).unwrap();
+        let (mid, _, _) = db.upsert_message(&msg("legacy", "peer@example.com", 1)).unwrap();
+        db.set_message_body(mid, &marker.repeat(200), None, None, false, &[]).unwrap();
+        db.w().execute("UPDATE messages SET body_text='replacement' WHERE id=?1", [mid]).unwrap();
+    }
+    assert!(std::fs::read(&path).unwrap().windows(marker.len()).any(|b| b == marker.as_bytes()));
+    let db = Db::open(&path).unwrap();
+    assert_eq!(db.w().query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), schema::CURRENT_VERSION);
+    assert_eq!(db.w().query_row("PRAGMA secure_delete", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+    {
+        let writer = db.w();
+        writer.execute_batch("CREATE VIRTUAL TABLE temp.review_vocab USING fts5vocab(main, messages_fts, 'row');").unwrap();
+        let stale: i64 = writer.query_row("SELECT count(*) FROM review_vocab WHERE term='zqv'", [], |r| r.get(0)).unwrap();
+        assert_eq!(stale, 0);
+    }
+    for file in [&path, &path.with_extension("db-wal")] {
+        assert!(!std::fs::read(file).unwrap_or_default().windows(marker.len()).any(|b| b == marker.as_bytes()));
+    }
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn upsert_and_conversation_aggregation() {
     let db = db();
     let mut m1 = msg("1", "a@x.com", 100);

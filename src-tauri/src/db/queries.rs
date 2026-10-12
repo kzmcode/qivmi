@@ -276,6 +276,7 @@ impl Db {
         tx.execute("DELETE FROM outbox WHERE account_id = ?1", [account_id])?;
         tx.execute("DELETE FROM accounts WHERE id = ?1", [account_id])?;
         tx.commit()?;
+        self.purge_deleted(&c)?;
         Ok(())
     }
 
