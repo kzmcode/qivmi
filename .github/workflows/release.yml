@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    name: Build check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx tauri build --bundles app
+
+  update-tap:
+    name: Update Homebrew tap
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compute tarball sha256
+        id: tarball
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          url="https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz"
+          sha=$(curl -fsSL "$url" | sha256sum | cut -d' ' -f1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$url $sha"
+
+      - name: Checkout tap
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/homebrew-quiv
+          token: ${{ secrets.TAP_GITHUB_TOKEN }}
+          path: tap
+
+      - name: Update formula
+        working-directory: tap
+        env:
+          URL: ${{ steps.tarball.outputs.url }}
+          SHA: ${{ steps.tarball.outputs.sha }}
+        run: |
+          sed -i -E "s|^  url \".*\"|  url \"${URL}\"|" Formula/quiv.rb
+          sed -i -E "s|^  sha256 \".*\"|  sha256 \"${SHA}\"|" Formula/quiv.rb
+          git diff
+
+      - name: Commit and push
+        working-directory: tap
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/quiv.rb
+          git diff --cached --quiet && echo "no changes" && exit 0
+          git commit -m "quiv ${TAG#v}"
+          git push
+
+  verify-formula:
+    name: Verify formula (audit / build / test)
+    needs: update-tap
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Tap
+        run: brew tap ${{ github.repository_owner }}/quiv
+      - name: Audit
+        run: brew audit --strict --online ${{ github.repository_owner }}/quiv/quiv
+      - name: Install from source
+        run: brew install --build-from-source ${{ github.repository_owner }}/quiv/quiv
+      - name: Test
+        run: brew test ${{ github.repository_owner }}/quiv/quiv
