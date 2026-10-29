@@ -24,13 +24,13 @@ fn find_source_bundle() -> Option<PathBuf> {
     }
     let prefix = Command::new("brew").args(["--prefix"]).output().ok().filter(|o| o.status.success())?;
     let prefix = String::from_utf8_lossy(&prefix.stdout).trim().to_string();
-    let p = PathBuf::from(prefix).join("opt/quiv/quiv.app");
+    let p = PathBuf::from(prefix).join("opt/qivmi/Qivmi.app");
     p.exists().then_some(p)
 }
 
 pub fn install_app() -> i32 {
     let Some(src) = find_source_bundle() else {
-        eprintln!("{}", err_style("quiv.app が見つかりません。`brew install quiv` でインストールしてから実行してください。"));
+        eprintln!("{}", err_style("Qivmi.app が見つかりません。`brew install qivmi` でインストールしてから実行してください。"));
         return 1;
     };
     let dest = user_apps_bundle();
@@ -49,8 +49,8 @@ pub fn install_app() -> i32 {
     println!("コピー中: {} -> {}", src.display(), dest.display());
     match Command::new("ditto").arg(&src).arg(&dest).status() {
         Ok(s) if s.success() => {
-            println!("{} ~/Applications/quiv.app に配置しました。", ok_style("完了:"));
-            println!("起動方法: Spotlight（Cmd+Space）で「quiv」と入力、または `open ~/Applications/quiv.app`");
+            println!("{} ~/Applications/Qivmi.app に配置しました。", ok_style("完了:"));
+            println!("起動方法: Spotlight（Cmd+Space）で「Qivmi」と入力、または `open ~/Applications/Qivmi.app`");
             0
         }
         Ok(s) => {
@@ -76,7 +76,7 @@ pub fn uninstall_app(yes: bool) -> i32 {
     }
     match std::fs::remove_dir_all(&dest) {
         Ok(_) => {
-            println!("{} 削除しました。続けて `brew uninstall quiv` で本体を削除できます。", ok_style("完了:"));
+            println!("{} 削除しました。続けて `brew uninstall qivmi` で本体を削除できます。", ok_style("完了:"));
             0
         }
         Err(e) => {
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn bundle_detection() {
-        assert_eq!(bundle_of(Path::new("/opt/x/quiv.app/Contents/MacOS/quiv")), Some(PathBuf::from("/opt/x/quiv.app")));
-        assert_eq!(bundle_of(Path::new("/usr/local/bin/quiv")), None);
+        assert_eq!(bundle_of(Path::new("/opt/x/Qivmi.app/Contents/MacOS/qivmi")), Some(PathBuf::from("/opt/x/Qivmi.app")));
+        assert_eq!(bundle_of(Path::new("/usr/local/bin/qivmi")), None);
     }
 }

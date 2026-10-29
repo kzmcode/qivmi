@@ -172,7 +172,7 @@ export default function App() {
       <main className="flex min-w-0 flex-1 flex-col border-l border-separator bg-bg-chat pt-7">
         {updateAvailable && (
           <div className="shrink-0 bg-selected px-4 py-2 text-center text-[13px]">
-            新しいバージョンがインストールされています。ターミナルで <code className="rounded bg-black/10 px-1 dark:bg-white/10">quiv install-app</code> を実行してください
+            新しいバージョンがインストールされています。ターミナルで <code className="rounded bg-black/10 px-1 dark:bg-white/10">qivmi install-app</code> を実行してください
           </div>
         )}
         <div className="min-h-0 flex-1">

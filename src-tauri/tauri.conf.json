@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "quiv",
+  "productName": "Qivmi",
+  "mainBinaryName": "qivmi",
   "version": "0.1.0",
-  "identifier": "app.quiv.desktop",
+  "identifier": "app.qivmi.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -14,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "quiv",
+        "title": "Qivmi",
         "width": 1200,
         "height": 800,
         "minWidth": 800,

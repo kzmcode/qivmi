@@ -102,13 +102,13 @@ pub fn mask_client_id(id: &str) -> String {
     format!("{head}...{tail}")
 }
 
-/// `quiv-` + 6 random lowercase alphanumerics.
+/// `qivmi-` + 6 random lowercase alphanumerics.
 pub fn random_project_id() -> String {
     use rand::Rng;
     const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
     let mut rng = rand::thread_rng();
     let suffix: String = (0..6).map(|_| CHARS[rng.gen_range(0..CHARS.len())] as char).collect();
-    format!("quiv-{suffix}")
+    format!("qivmi-{suffix}")
 }
 
 /// Locate an executable in PATH or the given extra directories.
@@ -127,7 +127,7 @@ pub fn find_gcloud() -> Option<PathBuf> {
 }
 
 pub fn user_apps_bundle() -> PathBuf {
-    dirs::home_dir().expect("no home dir").join("Applications/quiv.app")
+    dirs::home_dir().expect("no home dir").join("Applications/Qivmi.app")
 }
 
 #[cfg(test)]
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn project_id_shape() {
         let id = random_project_id();
-        assert!(id.starts_with("quiv-") && id.len() == 11);
-        assert!(id[5..].chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()));
+        assert!(id.starts_with("qivmi-") && id.len() == 12);
+        assert!(id[6..].chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()));
     }
 }

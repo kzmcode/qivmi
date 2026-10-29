@@ -115,8 +115,10 @@ fn wrap_html_document(body: &str, allow_remote: bool) -> String {
         "<!doctype html><html><head><meta charset=\"utf-8\">\
 <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src {img_src}; style-src 'unsafe-inline'\">\
 <base target=\"_blank\">\
-<style>:root{{color-scheme:light dark}}\
-body{{margin:0;padding:8px;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;font-size:14px;word-wrap:break-word;overflow-wrap:anywhere}}\
+<style>:root{{color-scheme:light}}\
+html,body{{background:#fff;color:#222}}\
+body{{margin:0;padding:12px;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue','Hiragino Sans',sans-serif;font-size:14px;line-height:1.5;word-wrap:break-word;overflow-wrap:anywhere}}\
+table{{max-width:100%}}\
 img{{max-width:100%;height:auto}}</style></head><body>{body}</body></html>"
     )
 }
@@ -143,7 +145,7 @@ fn quarantine(path: &Path) -> crate::error::Result<()> {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let value = format!("0083;{secs:x};quiv;");
+    let value = format!("0083;{secs:x};qivmi;");
     match std::process::Command::new("/usr/bin/xattr")
         .args(["-w", "com.apple.quarantine", &value])
         .arg(path)
@@ -196,7 +198,7 @@ fn brew_installed_version() -> Option<String> {
             continue;
         }
         let prefix = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let plist = Path::new(&prefix).join("opt/quiv/quiv.app/Contents/Info.plist");
+        let plist = Path::new(&prefix).join("opt/qivmi/Qivmi.app/Contents/Info.plist");
         if let Ok(text) = std::fs::read_to_string(&plist) {
             return plist_short_version(&text);
         }
@@ -425,6 +427,27 @@ pub async fn mark_read(state: State<'_, AppState>, message_ids: Vec<i64>) -> Cmd
     Ok(state.sync.mark_read(&message_ids).await?)
 }
 
+/// Mark all unread messages of the conversation read (locally and in Gmail).
+#[tauri::command]
+#[specta::specta]
+pub async fn mark_conversation_read(state: State<'_, AppState>, conversation_id: i64) -> CmdResult<()> {
+    Ok(state.sync.mark_conversation_read(conversation_id).await?)
+}
+
+/// Move messages to the Gmail trash and remove them locally.
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_messages(state: State<'_, AppState>, message_ids: Vec<i64>) -> CmdResult<()> {
+    Ok(state.sync.trash_messages(&message_ids).await?)
+}
+
+/// Move every (locally synced) message of the conversation to the Gmail trash.
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_conversation(state: State<'_, AppState>, conversation_id: i64) -> CmdResult<()> {
+    Ok(state.sync.trash_conversation(conversation_id).await?)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn set_muted(app: AppHandle, state: State<'_, AppState>, conversation_id: i64, muted: bool) -> CmdResult<()> {
@@ -597,7 +620,7 @@ mod tests {
 
     #[test]
     fn quarantine_failure_preserves_existing_file() {
-        let dir = std::env::temp_dir().join(format!("quiv-quarantine-failure-{:032x}", rand::random::<u128>()));
+        let dir = std::env::temp_dir().join(format!("qivmi-quarantine-failure-{:032x}", rand::random::<u128>()));
         crate::paths::ensure_private_dir(&dir).unwrap();
         let path = dir.join("existing.txt");
         std::fs::write(&path, b"original").unwrap();
@@ -613,7 +636,7 @@ mod tests {
     #[test]
     fn attachment_has_quarantine_and_private_permissions() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("quiv-quarantine-{:032x}", rand::random::<u128>()));
+        let dir = std::env::temp_dir().join(format!("qivmi-quarantine-{:032x}", rand::random::<u128>()));
         crate::paths::ensure_private_dir(&dir).unwrap();
         let path = dir.join("test.txt");
         write_attachment(&path, b"test attachment").unwrap();

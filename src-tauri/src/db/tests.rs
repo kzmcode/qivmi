@@ -57,8 +57,8 @@ fn schema_and_fresh_dbs_are_isolated() {
 
 #[test]
 fn open_file_creates_dirs_and_reopens() {
-    let dir = std::env::temp_dir().join(format!("quiv-test-{}-{}", std::process::id(), now()));
-    let path = dir.join("sub").join("quiv.db");
+    let dir = std::env::temp_dir().join(format!("qivmi-test-{}-{}", std::process::id(), now()));
+    let path = dir.join("sub").join("qivmi.db");
     {
         let db = Db::open(&path).unwrap();
         db.upsert_account(ACC, "me@example.com", None).unwrap();
@@ -77,8 +77,8 @@ fn now() -> u128 {
 #[test]
 fn account_deletion_scrubs_db_wal_and_preserves_other_account() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("quiv-purge-test-{}", now()));
-    let path = dir.join("quiv.db");
+    let dir = std::env::temp_dir().join(format!("qivmi-purge-test-{}", now()));
+    let path = dir.join("qivmi.db");
     let db = Db::open(&path).unwrap();
     db.upsert_account(ACC, "me@example.com", None).unwrap();
     db.upsert_account("other", "other@example.com", None).unwrap();
@@ -122,8 +122,8 @@ fn account_deletion_scrubs_db_wal_and_preserves_other_account() {
 
 #[test]
 fn opening_legacy_db_scrubs_previous_deletions() {
-    let dir = std::env::temp_dir().join(format!("quiv-legacy-purge-test-{}", now()));
-    let path = dir.join("quiv.db");
+    let dir = std::env::temp_dir().join(format!("qivmi-legacy-purge-test-{}", now()));
+    let path = dir.join("qivmi.db");
     let marker = "LegacyDeletedSecret_zqv";
     {
         let db = Db::open(&path).unwrap();
@@ -213,7 +213,8 @@ fn list_sorting_and_filter() {
 
     let l = list(&db, &[]);
     let order: Vec<_> = l.iter().map(|c| c.peer_email.as_str()).collect();
-    assert_eq!(order, vec!["unread@x.com", "new@x.com", "old@x.com", "muted@x.com"]);
+    // Newest first regardless of unread; muted last.
+    assert_eq!(order, vec!["new@x.com", "old@x.com", "unread@x.com", "muted@x.com"]);
     assert!(l[3].is_muted);
 
     let f = db
@@ -462,6 +463,30 @@ fn mark_read_updates_counts() {
     assert_eq!(db.mark_read(&[a, b]).unwrap(), vec!["2"]);
     assert_eq!(db.get_conversation(conv).unwrap().unwrap().unread_count, 0);
     assert!(db.get_message(b).unwrap().unwrap().is_read);
+}
+
+#[test]
+fn conversation_read_and_trash_helpers() {
+    let db = db();
+    let (a, conv, _) = db.upsert_message(&unread(msg("1", "a@x.com", 1))).unwrap();
+    let (b, _, _) = db.upsert_message(&unread(msg("2", "a@x.com", 2))).unwrap();
+    let (c, _, _) = db.upsert_message(&msg("3", "a@x.com", 3)).unwrap();
+    let (_, other, _) = db.upsert_message(&unread(msg("4", "b@x.com", 4))).unwrap();
+    let mut u = db.unread_message_ids(conv).unwrap();
+    u.sort();
+    assert_eq!(u, vec![a, b]);
+    let mut all = db.message_ids_of_conversation(conv).unwrap();
+    all.sort();
+    assert_eq!(all, vec![a, b, c]);
+    db.save_draft(conv, "{}").unwrap();
+    db.delete_message(ACC, "1").unwrap();
+    assert!(!db.delete_conversation_if_empty(conv).unwrap());
+    db.delete_message(ACC, "2").unwrap();
+    db.delete_message(ACC, "3").unwrap();
+    assert!(db.delete_conversation_if_empty(conv).unwrap());
+    assert!(db.get_conversation(conv).unwrap().is_none());
+    assert!(db.get_draft(conv).unwrap().is_none());
+    assert!(db.get_conversation(other).unwrap().is_some());
 }
 
 #[test]

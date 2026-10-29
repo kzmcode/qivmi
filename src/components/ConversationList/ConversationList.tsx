@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import type { ConversationSummary } from "../../bindings";
 import { commands, unwrap } from "../../lib/api";
+import { markConversationRead, trashConversation } from "../../lib/actions";
 import { reloadConversations } from "../../lib/conversations";
 import { formatListDate } from "../../lib/format";
 import { useApp } from "../../stores/app";
@@ -147,12 +148,16 @@ export function ConversationList() {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
+            ...(menu.c.unreadCount > 0
+              ? [{ label: "すべて既読にする", onClick: () => void markConversationRead(menu.c.id) }]
+              : []),
             {
               label: menu.c.isMuted ? "ミュート解除" : "ミュート",
               onClick: () => {
                 void unwrap(commands.setMuted(menu.c.id, !menu.c.isMuted)).then(reloadConversations, () => {});
               },
             },
+            { label: "会話を削除…", onClick: () => void trashConversation(menu.c) },
           ]}
         />
       )}

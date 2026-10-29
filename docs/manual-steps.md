@@ -1,6 +1,6 @@
 # 実装後に手動で行う作業
 
-quiv のコード実装は完了していますが、以下は人手（GitHub / Google Cloud の操作、実機での確認）が必要です。上から順に進めてください。
+Qivmi のコード実装は完了していますが、以下は人手（GitHub / Google Cloud の操作、実機での確認）が必要です。上から順に進めてください。
 
 > 配布の準備（§1）より前に、手元でビルドして動作確認できます。手順は [`local-testing.md`](local-testing.md) を参照してください（必要なのは §2 の Google Cloud 設定のみ）。
 
@@ -10,31 +10,34 @@ quiv のコード実装は完了していますが、以下は人手（GitHub / 
 
 | # | 作業 | 詳細 |
 |---|------|------|
-| 1-1 | GitHub に公開リポジトリ `quiv` を作成し、このディレクトリを push | `git remote add origin git@github.com:<あなた>/quiv.git && git push -u origin main` |
-| 1-2 | GitHub に別リポジトリ `homebrew-quiv`（tap）を作成 | 公開リポジトリにする。名前は必ず `homebrew-quiv` |
-| 1-3 | `OWNER` プレースホルダーを GitHub ユーザー名に置換 | 対象：`README.md`、`packaging/homebrew-quiv/Formula/quiv.rb`、`packaging/homebrew-quiv/README.md` |
-| 1-4 | formula を tap にコピー | `packaging/homebrew-quiv/Formula/quiv.rb` → `homebrew-quiv` の `Formula/quiv.rb`。tap の README には `packaging/homebrew-quiv/README.md` を使う |
-| 1-5 | `quiv` リポジトリに Secret `TAP_GITHUB_TOKEN` を登録 | Settings → Secrets and variables → Actions。`homebrew-quiv` に対する **Contents: Read and write** 権限を持つ fine-grained PAT |
+| 1-1 | GitHub に公開リポジトリ `qivmi` を作成し、このディレクトリを push | `git remote add origin git@github.com:<あなた>/qivmi.git && git push -u origin main` |
+| 1-2 | GitHub に別リポジトリ `homebrew-qivmi`（tap）を作成 | 公開リポジトリにする。名前は必ず `homebrew-qivmi` |
+| 1-3 | `OWNER` プレースホルダーを GitHub ユーザー名に置換 | 対象：`README.md`、`docs/manual-steps.md`、`packaging/homebrew-qivmi/Formula/qivmi.rb`、`packaging/homebrew-qivmi/README.md`、`src-tauri/src/cli/setup.rs` と `src/components/Onboarding/Onboarding.tsx`（`PAGES_URL` / `PAGES_DOMAIN`）。`grep -rn OWNER --exclude-dir=node_modules --exclude-dir=target .` で漏れを確認 |
+| 1-4 | formula を tap にコピー | `packaging/homebrew-qivmi/Formula/qivmi.rb` → `homebrew-qivmi` の `Formula/qivmi.rb`。tap の README には `packaging/homebrew-qivmi/README.md` を使う |
+| 1-5 | `qivmi` リポジトリに Secret `TAP_GITHUB_TOKEN` を登録 | Settings → Secrets and variables → Actions。`homebrew-qivmi` に対する **Contents: Read and write** 権限を持つ fine-grained PAT |
 | 1-6 | 最初のリリースタグを push | `git tag v0.1.0 && git push origin v0.1.0`。`release.yml` がビルド検証 → tarball の SHA-256 計算 → tap の `url` / `sha256`（初期値 `PLACEHOLDER`）を自動更新 |
-| 1-7 | `verify-formula` ジョブの結果を確認 | `brew audit --strict --online` の指摘（desc の文言など）が出たら formula を修正 |
+| 1-7 | GitHub Pages を有効化 | `qivmi` リポジトリの Settings → Pages → Source: Deploy from a branch、Branch: `main` / `/docs`。`https://OWNER.github.io/qivmi/` と `/privacy` が開けることを確認。Google の同意画面を本番環境に公開するには、ホームページとプライバシーポリシーの URL が必須（`docs/index.md`、`docs/privacy.md`） |
+| 1-8 | `verify-formula` ジョブの結果を確認 | `brew audit --strict --online` の指摘（desc の文言など）が出たら formula を修正 |
 
 ### バージョンを上げるとき
 
-`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` の `version` を揃えてから `vX.Y.Z` タグを push します。アプリは起動時に brew 側のバージョンが新しいと「`quiv install-app` を実行してください」というバナーを出します。
+`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` の `version` を揃えてから `vX.Y.Z` タグを push します。アプリは起動時に brew 側のバージョンが新しいと「`qivmi install-app` を実行してください」というバナーを出します。
 
 ---
 
 ## 2. Google Cloud の設定（利用者ごと・開発者本人も必要）
 
-`quiv setup` コマンドかアプリの初回起動ウィザードが案内しますが、ブラウザでの操作は手動です（手順の詳細は `README.md` の「GCP セットアップ」）。
+`qivmi setup` コマンドかアプリの初回起動ウィザードが案内しますが、ブラウザでの操作は手動です（手順の詳細は `README.md` の「GCP セットアップ」）。
 
-1. プロジェクトを作成（`gcloud` がログイン済みなら `quiv setup` が自動作成）
+1. プロジェクトを作成（`gcloud` がログイン済みなら `qivmi setup` が自動作成）
 2. Gmail API を有効化（同上）
-3. Google Auth Platform で同意画面を設定：対象 **外部**、アプリ名 `quiv`、スコープ `gmail.modify` / `openid` / `email`
+3. Google Auth Platform で同意画面を設定：対象 **外部**、アプリ名 `Qivmi`、スコープ `gmail.modify` / `openid` / `email`
+   - ブランディングに **ホームページ URL `https://OWNER.github.io/qivmi/`、プライバシーポリシー URL `https://OWNER.github.io/qivmi/privacy`、承認済みドメイン `OWNER.github.io`** を入力する。2026 年 10 月時点で、これがないと「アプリを公開」が押せない（ツールチップ：「有効なアプリ名、サポートメール アドレス、ホームページ URL、プライバシー ポリシー URL が必要です」）。ロゴは設定しない
+   - GitHub Pages を有効にする前でも、URL を入力すれば公開ボタンは押せる見込み
 4. **公開ステータスを「本番環境」にする（必須）**。「テスト」のままだとリフレッシュトークンが 7 日で失効し、毎週再ログインが必要になる。審査申請は不要
 5. OAuth クライアント ID を種類「**デスクトップアプリ**」で作成し、JSON をダウンロード
-6. `quiv setup` またはウィザードで JSON を取り込む（キーチェーンに保存される）。取り込み後は JSON ファイルを削除する
-7. 初回ログインで「Google はこのアプリを確認していません」と出たら「詳細」→「quiv（安全ではないページ）に移動」で進む
+6. `qivmi setup` またはウィザードで JSON を取り込む（キーチェーンに保存される）。取り込み後は JSON ファイルを削除する
+7. 初回ログインで「Google はこのアプリを確認していません」と出たら「詳細」→「Qivmi（安全ではないページ）に移動」で進む
 
 ### 任意：Pub/Sub による即時通知
 
@@ -52,8 +55,8 @@ quiv のコード実装は完了していますが、以下は人手（GitHub / 
 開発環境では単体テスト（Rust 82 件）、型チェック、`tauri build --bundles app` までを確認済みです。Google の実 API と macOS の GUI が必要な以下の項目は、まだ一度も実行していません。実際の Gmail アカウントで確認してください。
 
 ### 認証・初期設定
-- [ ] `quiv setup` の対話フロー（gcloud ありの自動作成と、gcloud なしの手動案内の両方）
-- [ ] `quiv setup --resume` / `quiv setup --check`
+- [ ] `qivmi setup` の対話フロー（gcloud ありの自動作成と、gcloud なしの手動案内の両方）
+- [ ] `qivmi setup --resume` / `qivmi setup --check`
 - [ ] アプリ初回起動ウィザード：JSON のドラッグ＆ドロップ取り込み、元ファイル削除、ブラウザでのログイン（ループバック + PKCE）
 - [ ] キーチェーンへの保存（初回アクセス時に macOS のキーチェーン許可ダイアログが出る場合は「常に許可」）
 
@@ -65,6 +68,9 @@ quiv のコード実装は完了していますが、以下は人手（GitHub / 
 - [ ] 「HTML で表示」：サンドボックス iframe での表示、外部画像のブロックと「この相手の画像を常に表示」。**CSP（`tauri.conf.json` の `frame-src`）で srcdoc iframe がブロックされないか**を確認
 - [ ] 添付ファイルを開く / 保存…、終了時に一時ファイルが削除されること
 - [ ] 既読同期（Gmail 側でも既読になること）
+- [ ] 「すべて既読にする」（一覧の右クリック / 会話ヘッダーのボタン）で、画面に表示していない古い未読も含めて既読になり、Gmail 側にも反映されること
+- [ ] 「会話を削除…」（一覧の右クリック / ヘッダーのゴミ箱ボタン）と「このメールを削除…」（吹き出しの右クリック）で、Gmail のゴミ箱に移動すること。最後の 1 通を消すと会話が一覧から消えること
+- [ ] 以前文字化けしていたメール（例：楽天カードの利用お知らせ）が、本文の再取得後に正しく表示されること
 
 ### 新着・通知
 - [ ] 20 秒（アクティブ）/ 60 秒（バックグラウンド）の差分ポーリング、スリープ復帰後の即時チェック
@@ -81,11 +87,11 @@ quiv のコード実装は完了していますが、以下は人手（GitHub / 
 - [ ] マルチアカウント（追加・切り替え・削除、Dock バッジが全アカウント合計になること）
 - [ ] トークン失効時の「再ログインが必要です」バナー
 - [ ] ダークモード切替、サイドバーの半透明（vibrancy）、ウィンドウ位置・サイズとサイドバー幅の復元
-- [ ] `quiv install-app` / `quiv uninstall-app` / `quiv reset --all`
-- [ ] Homebrew 経由のインストール（`brew tap` → `brew install quiv`）が 15 分以内で終わること
+- [ ] `qivmi install-app` / `qivmi uninstall-app` / `qivmi reset --all`
+- [ ] Homebrew 経由のインストール（`brew tap` → `brew install qivmi`）が 15 分以内で終わること
 
 ### 性能目標の計測（§4.1）
-- [ ] アイドル時メモリ 150MB 以下（アクティビティモニタで `quiv` と WebContent プロセスの合計）
+- [ ] アイドル時メモリ 150MB 以下（アクティビティモニタで `qivmi` と WebContent プロセスの合計）
 - [ ] キャッシュ済みでの起動から一覧表示まで 1 秒以内、会話切替 100ms 以内、全文検索 200ms 以内（約 1.8 万通）
 
 ---
@@ -97,10 +103,10 @@ quiv のコード実装は完了していますが、以下は人手（GitHub / 
 | 既定で非表示にするカテゴリ | 要件の「新着（フォーラム）」を **フォーラム** と解釈し、既定ではプロモーション・ソーシャル・フォーラムを非表示にしています（「新着」= Updates は表示） | 設定画面で切り替え可能。既定を変える場合は `src-tauri/src/models.rs` の `Settings::default()` を変更 |
 | 連絡先の写真（People API） | 未実装（設定項目は「未対応・将来の機能」として無効表示） | 任意機能。実装する場合は `contacts.readonly` / `contacts.other.readonly` スコープの追加が必要 |
 | SQLCipher | `cargo` の `sqlcipher` feature として切り替え口のみ用意（鍵管理は未実装・未検証） | 任意機能 |
-| HTML メールの `<style>` | サニタイズで `<style>` ブロックを除去するため、一部のニュースレターでレイアウトが崩れます | 必要に応じて CSS のサニタイズを追加して許可 |
-| HTML 表示の高さ | スクリプト無効の iframe は内容の高さを測れないため、固定 480px（「全体を表示」で 900px） | 現状のままで可 |
+| HTML メールの `<style>` | `<style>` ブロックは CSS をサニタイズして残す（`@import`・`expression()` などは除去）。外部への読み込みは iframe 内の CSP で遮断 | 現状のままで可 |
+| HTML 表示の高さ・配色 | iframe を内容の高さに自動で合わせる。メールは白背景前提で作られているため、ダークモードでも HTML 表示は常にライト配色 | 現状のままで可 |
 | アプリアイコン | 支給のアイコン（濃紺地に光るリング）を macOS のアイコングリッド（1024px キャンバスに 824px の本体）に合わせて `assets/icon-source.png` に配置し、生成済み | 差し替える場合は 1024×1024 PNG を用意し、`npx tauri icon <png>` で再生成。生成後 `src-tauri/icons/` の android / ios / Square* / StoreLogo は不要なので削除 |
-| ライセンス | MIT（`LICENSE`、著作権者表記は “quiv contributors”） | 必要に応じて変更 |
+| ライセンス | MIT（`LICENSE`、著作権者表記は “Qivmi contributors”） | 必要に応じて変更 |
 
 ---
 

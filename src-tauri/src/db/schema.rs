@@ -3,7 +3,7 @@ use rusqlite::Connection;
 
 use crate::error::Result;
 
-pub const CURRENT_VERSION: i64 = 2;
+pub const CURRENT_VERSION: i64 = 5;
 
 const V1: &str = r#"
 CREATE TABLE accounts (
@@ -136,6 +136,30 @@ pub fn migrate(conn: &Connection) -> Result<()> {
             return Err(crate::error::Error::Other("既存 DB の消去処理を完了できませんでした".into()));
         }
         conn.execute_batch("PRAGMA user_version = 2;")?;
+    }
+    if v < 3 {
+        // Bodies decoded with a stale charset (Gmail had already converted them to UTF-8) were
+        // stored as U+FFFD runs. Mark them for re-download; the sync body task refetches them.
+        conn.execute_batch(
+            "UPDATE messages SET body_state = 0 WHERE body_state <> 0 AND instr(body_text, char(65533)) > 0;
+             PRAGMA user_version = 3;",
+        )?;
+    }
+    if v < 4 {
+        // Messages trashed or marked spam in Gmail used to stay visible with the label.
+        conn.execute_batch(
+            "DELETE FROM attachments WHERE message_id IN
+               (SELECT id FROM messages WHERE label_ids LIKE '%\"TRASH\"%' OR label_ids LIKE '%\"SPAM\"%');
+             DELETE FROM messages WHERE label_ids LIKE '%\"TRASH\"%' OR label_ids LIKE '%\"SPAM\"%';
+             PRAGMA user_version = 4;",
+        )?;
+    }
+    if v < 5 {
+        // Stored HTML lost its <style> blocks; re-download HTML bodies so they keep their CSS.
+        conn.execute_batch(
+            "UPDATE messages SET body_state = 0 WHERE body_state <> 0 AND body_html_zstd IS NOT NULL;
+             PRAGMA user_version = 5;",
+        )?;
     }
     Ok(())
 }

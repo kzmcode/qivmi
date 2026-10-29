@@ -1,7 +1,7 @@
 //! Differential sync via history.list (requirements 5.5.2) and the 404 fallback.
 use std::collections::{HashMap, HashSet};
 
-use super::{is_notifiable, now_ms, to_new_message, SyncManager};
+use super::{is_notifiable, is_trashed, now_ms, to_new_message, SyncManager};
 use crate::db::{AccountRow, NewMessage};
 use crate::error::{Error, Result};
 use crate::gmail::types::MessageFormat;
@@ -113,7 +113,12 @@ impl SyncManager {
             if fresh.contains(gid) || deleted_set.contains(gid) {
                 continue;
             }
-            if let Some(cid) = self.db.update_labels(account_id, gid, label_ids)? {
+            let changed = if is_trashed(label_ids) {
+                self.db.delete_message(account_id, gid)?
+            } else {
+                self.db.update_labels(account_id, gid, label_ids)?
+            };
+            if let Some(cid) = changed {
                 reload.insert(cid);
             }
         }
@@ -162,7 +167,7 @@ impl SyncManager {
                 &self.app,
                 account_id,
                 first.conversation_id,
-                "quiv",
+                "Qivmi",
                 &format!("新着メール {} 件", notifs.len()),
                 "",
             );
@@ -209,7 +214,12 @@ impl SyncManager {
         if !known.is_empty() {
             let msgs = self.track(client.get_messages_batch(&known, MessageFormat::Minimal).await)?;
             for m in &msgs {
-                if let Some(cid) = self.db.update_labels(account_id, &m.id, &m.label_ids)? {
+                let changed = if is_trashed(&m.label_ids) {
+                    self.db.delete_message(account_id, &m.id)?
+                } else {
+                    self.db.update_labels(account_id, &m.id, &m.label_ids)?
+                };
+                if let Some(cid) = changed {
                     touched.insert(cid);
                 }
             }

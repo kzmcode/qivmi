@@ -1,4 +1,4 @@
-# 要件定義書：quiv（Gmail チャットビューアー / macOS デスクトップアプリ）
+# 要件定義書：Qivmi（Gmail チャットビューアー / macOS デスクトップアプリ）
 
 改訂日：2026-10-12（v3：他ユーザーへの配布に対応）
 
@@ -23,7 +23,9 @@
 | 11 | 配布を **自作 Homebrew tap の formula（利用者の Mac でソースからビルド）** に変更 | macOS Sequoia 以降は Control+クリックでの Gatekeeper 回避が廃止され、Homebrew も Gatekeeper を通らない cask を 2026 年 9 月に無効化する方針。利用者の Mac でビルドすれば quarantine 属性が付かず、署名・公証（年 99 ドル）なしで警告なく起動できる |
 | 12 | カラーを **グレイシャー基調**（iPhone 18 Pro「グレイシャー」に着想を得た淡いブルー）に変更、アプリ名を **quiv** に決定 | 淡色は面（背景・選択色）、同色相の深いトーンは吹き出し・アクセントに使い分け、白文字の可読性を確保 |
 | 13 | 他ユーザーへの配布に対応。**各利用者が自分の GCP プロジェクトと OAuth クライアントを用意する方式（BYO クライアント）** を採用 | `gmail.modify` は Google の「制限付き」スコープで、1 つのクライアント ID を不特定多数で共有すると審査（場合により年額のセキュリティ評価）が必要になる。各自のプロジェクトなら全員が「個人利用」扱いとなり、無料・人数無制限で使える |
-| 14 | 初期設定を補助する **`quiv setup` コマンドと初回起動ウィザード** を追加 | BYO クライアント方式の弱点である GCP 設定の手間を、自動化と画面案内で 5 分程度に抑えるため |
+| 14 | 初期設定を補助する **`qivmi setup` コマンドと初回起動ウィザード** を追加 | BYO クライアント方式の弱点である GCP 設定の手間を、自動化と画面案内で 5 分程度に抑えるため |
+| 15 | アプリ名を **quiv から Qivmi** に変更。表示名（アプリ・ウィンドウ・通知・同意画面）は `Qivmi`、コマンド・Homebrew formula・バンドル ID・データの保存先は小文字の `qivmi` | 開発者の判断による名称変更 |
+| 16 | 会話一覧の並びを **未読優先から、未読・既読にかかわらず最新メール日時順** に変更 | 利用者の要望。未読が上に固まると時系列で追いにくいため |
 
 ---
 
@@ -31,7 +33,7 @@
 
 ### 1.1 目的
 
-Gmail のメールを **相手（やり取りの相手アドレス）ごと** にまとめ、チャット形式（吹き出し UI）で閲覧・送信できる macOS デスクトップアプリ **quiv** を開発する。
+Gmail のメールを **相手（やり取りの相手アドレス）ごと** にまとめ、チャット形式（吹き出し UI）で閲覧・送信できる macOS デスクトップアプリ **Qivmi** を開発する。
 
 ### 1.2 基本方針
 
@@ -45,12 +47,12 @@ Gmail のメールを **相手（やり取りの相手アドレス）ごと** �
 
 | 項目 | 内容 |
 |------|------|
-| 利用者 | 開発者本人に加え、quiv をインストールした任意の macOS ユーザー（人数制限なし） |
+| 利用者 | 開発者本人に加え、Qivmi をインストールした任意の macOS ユーザー（人数制限なし） |
 | 配布方法 | GitHub で公開する自作 Homebrew tap の formula。利用者の Mac でソースからビルドしてインストール（5.6 参照） |
-| インストール | `brew install <開発者>/quiv/quiv` → `quiv install-app` |
+| インストール | `brew install <開発者>/qivmi/qivmi` → `qivmi install-app` |
 | 認証方式 | 各利用者が自分の GCP プロジェクトに OAuth クライアントを作成し、その認証情報で自分の Gmail にログインする（BYO クライアント方式） |
-| 初期設定 | `quiv setup` コマンド、またはアプリの初回起動ウィザードで案内（2.8 参照） |
-| 更新 | `brew upgrade quiv`（再ビルドされる） |
+| 初期設定 | `qivmi setup` コマンド、またはアプリの初回起動ウィザードで案内（2.8 参照） |
+| 更新 | `brew upgrade qivmi`（再ビルドされる） |
 
 ---
 
@@ -72,7 +74,7 @@ Gmail のメールを **相手（やり取りの相手アドレス）ごと** �
 ### 2.2 相手一覧（トークリスト）
 
 - 画面左側に相手一覧を表示（アバター・名前・最新メッセージのスニペット・日時・未読数）
-- ソート：未読ありを上位、その中および以下は最新メール日時の降順
+- ソート：未読・既読にかかわらず最新メール日時の降順（ミュート中の会話は末尾）
 - **ノイズ除外**：Gmail カテゴリ「プロモーション」「ソーシャル」「新着（フォーラム）」は既定で一覧から除外（設定で表示切替可）
 - **ミュート**：相手ごとにミュート可能（通知・バッジ対象外、一覧下部へ）
 
@@ -136,12 +138,12 @@ Gmail のメールを **相手（やり取りの相手アドレス）ごと** �
 
 BYO クライアント方式の初期設定を、CLI とアプリの両方から案内する。どちらで設定しても同じ認証情報（キーチェーン）を使う。
 
-#### 2.8.1 `quiv setup` コマンド
+#### 2.8.1 `qivmi setup` コマンド
 
 | ステップ | 内容 | 自動化 |
 |----------|------|--------|
 | 1. 事前確認 | `gcloud` の有無を確認。あれば手順 2〜3 を自動実行、なければブラウザ案内に切り替え | 自動 |
-| 2. プロジェクト作成 | `gcloud projects create quiv-<ランダム文字列>` | `gcloud` があれば自動 |
+| 2. プロジェクト作成 | `gcloud projects create qivmi-<ランダム文字列>` | `gcloud` があれば自動 |
 | 3. Gmail API 有効化 | `gcloud services enable gmail.googleapis.com` | `gcloud` があれば自動 |
 | 4. 同意画面の設定 | Cloud Console の該当ページをブラウザで開き、入力値（アプリ名・対象「外部」・スコープ）をターミナルに表示 | 手動（画面案内） |
 | 5. 本番環境に公開 | 同ページで「アプリを公開」を押すよう案内（審査申請はしない）。**7 日でログインが切れるのを防ぐ必須手順** として強調表示 | 手動（画面案内） |
@@ -149,8 +151,8 @@ BYO クライアント方式の初期設定を、CLI とアプリの両方から
 | 7. 認証情報の取り込み | ダウンロードした `client_secret_*.json` のパスを受け取る（ドラッグ＆ドロップ可）。内容を検証してキーチェーンに保存し、元ファイルの削除を提案 | 自動 |
 | 8. 動作確認 | ブラウザで Gmail にログイン → `users.getProfile` が成功したら完了 | 自動 |
 
-- 各ステップは途中から再開できる（`quiv setup --resume`）
-- `quiv setup --check` で設定状態（クライアント登録済みか、公開ステータスの注意喚起など）を診断
+- 各ステップは途中から再開できる（`qivmi setup --resume`）
+- `qivmi setup --check` で設定状態（クライアント登録済みか、公開ステータスの注意喚起など）を診断
 
 #### 2.8.2 初回起動ウィザード（アプリ内）
 
@@ -261,7 +263,7 @@ Apple 純正アプリに準じたクリーン・ミニマルなデザイン。iP
 
 | 項目 | 目標 |
 |------|------|
-| アプリサイズ（ビルド後の quiv.app） | 15MB 以下 |
+| アプリサイズ（ビルド後の Qivmi.app） | 15MB 以下 |
 | インストール（ソースビルド） | 15 分以内（一般的な Apple Silicon Mac、初回） |
 | アイドル時メモリ | 150MB 以下 |
 | 起動 → 一覧表示（キャッシュ済み） | 1 秒以内 |
@@ -286,7 +288,7 @@ Apple 純正アプリに準じたクリーン・ミニマルなデザイン。iP
 | ローカルキャッシュ | メタデータ・本文テキスト・HTML（圧縮）を SQLite に保存 |
 | 推定容量 | 1 年分で 100〜250MB（FTS 索引含む） |
 | 添付ファイル | 保存しない（都度取得。開いたファイルは一時フォルダに置き、終了時に削除） |
-| 保存場所 | `~/Library/Application Support/quiv/` |
+| 保存場所 | `~/Library/Application Support/qivmi/` |
 | DB 設定 | WAL モード、`synchronous=NORMAL`、起動時に `PRAGMA optimize` |
 
 ### 4.4 セキュリティ
@@ -307,7 +309,7 @@ Apple 純正アプリに準じたクリーン・ミニマルなデザイン。iP
 - `invalid_grant`（トークン失効）を検知したら該当アカウントを「再ログインが必要」状態にし、一覧上部にバナー表示。ログイン後 7 日前後で失効が起きた場合は、同意画面が「テスト」のままである可能性を案内する
 - `429` / `userRateLimitExceeded` は指数バックオフで再試行
 - `history.list` が `404`（`historyId` が古すぎる）を返した場合は、直近分の再同期（メタデータ差分照合）にフォールバック
-- ログは `~/Library/Logs/quiv/` に出力（7 日でローテーション）
+- ログは `~/Library/Logs/qivmi/` に出力（7 日でローテーション）
 
 ---
 
@@ -340,7 +342,7 @@ Apple 純正アプリに準じたクリーン・ミニマルなデザイン。iP
 | 圧縮 | `zstd` |
 | シリアライズ | `serde` / `serde_json` |
 | ログ | `tracing` + `tauri-plugin-log` |
-| CLI 引数解析 | `clap`（`quiv setup` などのサブコマンド。サブコマンド指定時はウィンドウを開かずに CLI として動作） |
+| CLI 引数解析 | `clap`（`qivmi setup` などのサブコマンド。サブコマンド指定時はウィンドウを開かずに CLI として動作） |
 
 ### 5.3 Tauri プラグイン
 
@@ -403,7 +405,7 @@ history.list(startHistoryId=保存値, historyTypes=messageAdded,labelAdded,labe
 
 ```
 Gmail 新着 → Gmail watch() → Pub/Sub Topic → Subscription
-   → quiv が REST の pull を長時間待機で呼び出し → 通知受信で 5.5.2 を即時実行
+   → qivmi が REST の pull を長時間待機で呼び出し → 通知受信で 5.5.2 を即時実行
 ```
 
 - `watch()` は有効期限 7 日。アプリ起動時と 1 日 1 回再登録
@@ -416,16 +418,16 @@ Gmail 新着 → Gmail watch() → Pub/Sub Topic → Subscription
 |------|------|
 #### 5.6.1 配布方式の概要
 
-自作の Homebrew tap（GitHub リポジトリ `homebrew-quiv`）で formula を公開し、**利用者の Mac でソースからビルド** する。ビルド済みバイナリ（bottle・DMG）は配布しない。
+自作の Homebrew tap（GitHub リポジトリ `homebrew-qivmi`）で formula を公開し、**利用者の Mac でソースからビルド** する。ビルド済みバイナリ（bottle・DMG）は配布しない。
 
 | 項目 | 内容 |
 |------|------|
-| ソース公開 | GitHub の `quiv` リポジトリ。リリースごとにタグを打ち、ソースの tarball を formula から参照 |
-| tap | `homebrew-quiv` リポジトリの `Formula/quiv.rb` |
+| ソース公開 | GitHub の `qivmi` リポジトリ。リリースごとにタグを打ち、ソースの tarball を formula から参照 |
+| tap | `homebrew-qivmi` リポジトリの `Formula/qivmi.rb` |
 | ビルド依存 | `depends_on "rust" => :build`、`depends_on "node" => :build`、Xcode Command Line Tools |
 | ビルド内容 | `npm ci` → `tauri build --bundles app`（利用者の Mac の CPU 向けにネイティブビルド。Apple Silicon / Intel 両対応） |
-| インストール先 | `$(brew --prefix)/opt/quiv/quiv.app`。CLI として `quiv` コマンドを `bin` にリンク |
-| アプリ配置 | `quiv install-app` で `~/Applications/quiv.app` にコピー（管理者権限不要、Spotlight・Launchpad から起動可能）。formula の caveats でこのコマンドを案内する |
+| インストール先 | `$(brew --prefix)/opt/qivmi/Qivmi.app`。CLI として `qivmi` コマンドを `bin` にリンク |
+| アプリ配置 | `qivmi install-app` で `~/Applications/Qivmi.app` にコピー（管理者権限不要、Spotlight・Launchpad から起動可能）。formula の caveats でこのコマンドを案内する |
 | 署名 | ad-hoc 署名（`signingIdentity: "-"`）。Apple Developer Program（有料）は不要 |
 | Gatekeeper | 利用者の Mac 上でビルドされたアプリには quarantine 属性が付かないため、警告なしで起動できる |
 | 最小対応 OS | macOS 13 (Ventura) 以降（`bundle.macOS.minimumSystemVersion: "13.0"`） |
@@ -435,24 +437,24 @@ Gmail 新着 → Gmail watch() → Pub/Sub Topic → Subscription
 #### 5.6.2 利用者のインストール手順
 
 ```sh
-brew tap <開発者>/quiv          # Homebrew 6 以降はサードパーティ tap の信頼確認が表示される
-brew install quiv              # ソースからビルド（5〜15 分）
-quiv install-app               # ~/Applications に配置
-quiv setup                     # GCP 設定と Gmail ログイン（2.8 参照）
+brew tap <開発者>/qivmi          # Homebrew 6 以降はサードパーティ tap の信頼確認が表示される
+brew install qivmi              # ソースからビルド（5〜15 分）
+qivmi install-app               # ~/Applications に配置
+qivmi setup                     # GCP 設定と Gmail ログイン（2.8 参照）
 ```
 
 #### 5.6.3 更新・アンインストール
 
 | 操作 | 方法 |
 |------|------|
-| 更新 | `brew upgrade quiv` → `quiv install-app`。アプリ起動時に `brew` 側のバージョンが新しいことを検知したら、再配置を促すバナーを表示 |
-| アンインストール | `quiv uninstall-app`（アプリ削除）→ `brew uninstall quiv` |
-| 完全削除 | `quiv reset --all`（ローカル DB・キャッシュ・ログ・キーチェーンの認証情報を削除） |
+| 更新 | `brew upgrade qivmi` → `qivmi install-app`。アプリ起動時に `brew` 側のバージョンが新しいことを検知したら、再配置を促すバナーを表示 |
+| アンインストール | `qivmi uninstall-app`（アプリ削除）→ `brew uninstall qivmi` |
+| 完全削除 | `qivmi reset --all`（ローカル DB・キャッシュ・ログ・キーチェーンの認証情報を削除） |
 
 #### 5.6.4 リリース作業（開発者側）
 
-- GitHub Actions（公開リポジトリは無料）でタグ push 時にビルド検証を行い、tarball の SHA-256 を計算して `homebrew-quiv` の formula を自動更新する
-- `brew audit --strict` と `brew test` で formula を検証。`test do` ブロックでは `quiv --version` の実行を確認する
+- GitHub Actions（公開リポジトリは無料）でタグ push 時にビルド検証を行い、tarball の SHA-256 を計算して `homebrew-qivmi` の formula を自動更新する
+- `brew audit --strict` と `brew test` で formula を検証。`test do` ブロックでは `qivmi --version` の実行を確認する
 
 #### 5.6.5 将来の選択肢
 
@@ -461,7 +463,7 @@ quiv setup                     # GCP 設定と Gmail ログイン（2.8 参照�
 ### 5.7 ディレクトリ構成
 
 ```
-quiv/
+qivmi/
 ├── src-tauri/
 │   ├── src/
 │   │   ├── main.rs           # 引数があれば CLI、なければ GUI を起動
@@ -496,9 +498,9 @@ quiv/
 ├── package.json
 └── README.md                 # インストール手順・GCP 設定手順
 
-homebrew-quiv/                # 別リポジトリ（tap）
+homebrew-qivmi/                # 別リポジトリ（tap）
 └── Formula/
-    └── quiv.rb
+    └── qivmi.rb
 ```
 
 ---
@@ -625,19 +627,19 @@ CREATE VIRTUAL TABLE messages_fts USING fts5(
 
 ## 8. GCP セットアップ手順（利用者ごと・すべて無料、請求先アカウント不要）
 
-開発者本人を含むすべての利用者が、自分の Google アカウントで以下を行う。通常は `quiv setup`（2.8.1）が手順を案内・一部自動化する。README にも同じ手順を掲載する。
+開発者本人を含むすべての利用者が、自分の Google アカウントで以下を行う。通常は `qivmi setup`（2.8.1）が手順を案内・一部自動化する。README にも同じ手順を掲載する。
 
-1. Google Cloud Console でプロジェクトを作成（例：`quiv-<任意の文字列>`）
+1. Google Cloud Console でプロジェクトを作成（例：`qivmi-<任意の文字列>`）
 2. Gmail API を有効化
 3. 「Google Auth Platform」で同意画面を設定
    - 対象：**外部**
-   - アプリ名：`quiv`（任意）、サポートメール：自分のアドレス
+   - アプリ名：`Qivmi`（任意）、サポートメール：自分のアドレス
    - スコープ：`gmail.modify`、`openid`、`email`
 4. **公開ステータスを「本番環境」に変更**（審査申請はしない）
-   - 初回ログイン時に「Google はこのアプリを確認していません」と表示されるので、「詳細」→「quiv（安全ではないページ）に移動」で進む。自分で作ったプロジェクトなので問題ない
+   - 初回ログイン時に「Google はこのアプリを確認していません」と表示されるので、「詳細」→「Qivmi（安全ではないページ）に移動」で進む。自分で作ったプロジェクトなので問題ない
    - 本番ステータスにすることで、リフレッシュトークンの 7 日失効を回避できる
 5. OAuth クライアント ID を「デスクトップアプリ」で作成し、JSON をダウンロード
-6. `quiv setup` またはアプリの初回起動ウィザードで JSON を取り込む（キーチェーンに保存される）
+6. `qivmi setup` またはアプリの初回起動ウィザードで JSON を取り込む（キーチェーンに保存される）
 
 （任意：Pub/Sub を使う場合のみ、自分のプロジェクトで）
 
@@ -662,7 +664,7 @@ CREATE VIRTUAL TABLE messages_fts USING fts5(
 | Phase 6 | 送信（返信スレッド維持、リッチテキスト、添付、送信取り消し、下書き） | 1〜2 週間 |
 | Phase 7 | マルチアカウント | 1 週間 |
 | Phase 8 | ダークモード・vibrancy・アニメーション仕上げ、パフォーマンス計測 | 1 週間 |
-| Phase 9 | 配布対応：`quiv setup` / 初回起動ウィザード、CLI サブコマンド、Homebrew formula と tap、GitHub Actions によるリリース自動化、README | 1〜2 週間 |
+| Phase 9 | 配布対応：`qivmi setup` / 初回起動ウィザード、CLI サブコマンド、Homebrew formula と tap、GitHub Actions によるリリース自動化、README | 1〜2 週間 |
 | 任意 | Pub/Sub 即時通知、連絡先写真、SQLCipher | 必要に応じて |
 
 ---

@@ -148,7 +148,7 @@ impl Db {
     pub fn open_in_memory() -> Result<Db> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let uri = format!("file:quiv-mem-{}-{}?mode=memory&cache=shared", std::process::id(), n);
+        let uri = format!("file:qivmi-mem-{}-{}?mode=memory&cache=shared", std::process::id(), n);
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_URI

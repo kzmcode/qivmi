@@ -1,4 +1,4 @@
-//! Parse Gmail API message JSON (format=metadata / format=full) into quiv's structures.
+//! Parse Gmail API message JSON (format=metadata / format=full) into Qivmi's structures.
 use super::normalize_address;
 use super::quote::{html_to_text, split_quote, strip_html_quote};
 use super::sanitize::sanitize_html;
@@ -274,18 +274,91 @@ fn charset_of(part: &MessagePart) -> Option<String> {
     }
 }
 
-/// Decode bytes with the part's declared charset (UTF-8 lossy fallback). Gmail returns the body in
-/// the original charset (only the transfer encoding is removed).
-fn decode_text(bytes: &[u8], charset: Option<&str>) -> String {
-    if let Some(cs) = charset {
+pub(crate) fn decode_b64_bytes(data: &str) -> Vec<u8> {
+    decode_b64(data)
+}
+
+pub(crate) fn charset_param(part: &MessagePart) -> Option<String> {
+    charset_of(part)
+}
+
+/// `<meta charset=...>` / `<meta http-equiv="Content-Type" content="...; charset=...">` in the
+/// first few KB of an HTML body.
+pub(crate) fn html_meta_charset(bytes: &[u8]) -> Option<String> {
+    let head = &bytes[..bytes.len().min(4096)];
+    let lower: String = head.iter().map(|&b| if b.is_ascii() { b.to_ascii_lowercase() as char } else { ' ' }).collect();
+    let mut from = 0;
+    while let Some(p) = lower[from..].find("<meta") {
+        let start = from + p;
+        let end = lower[start..].find('>').map_or(lower.len(), |e| start + e);
+        let tag = &lower[start..end];
+        if let Some(i) = tag.find("charset") {
+            let rest = tag[i + 7..].trim_start().strip_prefix('=').map(str::trim_start);
+            if let Some(rest) = rest {
+                let cs: String = rest
+                    .trim_start_matches(['"', '\''])
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
+                    .collect();
+                if !cs.is_empty() {
+                    return Some(cs);
+                }
+            }
+        }
+        from = end;
+    }
+    None
+}
+
+/// Decode a text part. Gmail usually returns the original bytes, but for some messages it has
+/// already converted the body to UTF-8 while keeping the original `charset=` (e.g. ISO-2022-JP),
+/// so the declared charset cannot be trusted on its own:
+/// 1. Non-ASCII bytes that form valid UTF-8 are UTF-8 (Japanese legacy text is practically never
+///    valid UTF-8).
+/// 2. Otherwise the declared charset, then an HTML `<meta charset>`.
+/// 3. Otherwise guess among the Japanese encodings, keeping the most plausible decoding.
+fn decode_text(bytes: &[u8], charset: Option<&str>, is_html: bool) -> String {
+    let has_high = bytes.iter().any(|&b| b >= 0x80);
+    if has_high {
+        if let Ok(s) = std::str::from_utf8(bytes) {
+            return s.to_string();
+        }
+    } else if !bytes.contains(&0x1b) {
+        // Plain ASCII: every ASCII-compatible charset decodes it the same way.
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    let meta = if is_html { html_meta_charset(bytes) } else { None };
+    for cs in [charset.map(str::to_string), meta].into_iter().flatten() {
         let cs = cs.to_ascii_lowercase();
-        if cs != "utf-8" && cs != "utf8" && cs != "us-ascii" && cs != "ascii" {
-            if let Some(dec) = mail_parser::decoders::charsets::map::charset_decoder(cs.as_bytes()) {
-                return dec(bytes);
+        if matches!(cs.as_str(), "utf-8" | "utf8" | "us-ascii" | "ascii") {
+            continue;
+        }
+        if let Some(dec) = mail_parser::decoders::charsets::map::charset_decoder(cs.as_bytes()) {
+            let out = dec(bytes);
+            if !out.contains('\u{FFFD}') {
+                return out;
             }
         }
     }
-    String::from_utf8_lossy(bytes).into_owned()
+    // Wrong guesses show up as U+FFFD, private-use characters, or (EUC-JP read as Shift_JIS)
+    // runs of half-width katakana, which real mail rarely contains.
+    let replacements = |s: &str| -> usize {
+        s.chars()
+            .map(|c| match c {
+                '\u{FFFD}' => 10,
+                '\u{E000}'..='\u{F8FF}' => 5,
+                '\u{FF61}'..='\u{FF9F}' => 1,
+                _ => 0,
+            })
+            .sum()
+    };
+    ["iso-2022-jp", "shift_jis", "euc-jp"]
+        .iter()
+        .filter_map(|cs| mail_parser::decoders::charsets::map::charset_decoder(cs.as_bytes()))
+        .map(|dec| dec(bytes))
+        .chain(std::iter::once(String::from_utf8_lossy(bytes).into_owned()))
+        .min_by_key(|s| replacements(s))
+        .unwrap_or_default()
 }
 
 #[derive(Default)]
@@ -334,7 +407,7 @@ fn walk(part: &MessagePart, c: &mut Collector) {
     }
     if is_text {
         let Some(data) = body.and_then(|b| b.data.as_deref()) else { return };
-        let text = decode_text(&decode_b64(data), charset_of(part).as_deref());
+        let text = decode_text(&decode_b64(data), charset_of(part).as_deref(), mt == "text/html");
         if mt == "text/plain" {
             c.plain.push(text);
         } else {
@@ -538,6 +611,35 @@ mod tests {
         part.body.as_mut().unwrap().data = Some(format!("{}=", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)));
         let msg = GmailMessage { id: "m".into(), payload: Some(part), ..Default::default() };
         assert_eq!(parse_full(&msg).body_text, "こんにちは");
+    }
+
+    #[test]
+    fn utf8_body_with_stale_iso_2022_jp_charset() {
+        // Seen from Gmail: the body is already UTF-8 but the header still says ISO-2022-JP.
+        let text = "カード利用お知らせメール";
+        assert_eq!(decode_text(text.as_bytes(), Some("iso-2022-jp"), false), text);
+        assert_eq!(decode_text(text.as_bytes(), Some("shift_jis"), false), text);
+    }
+
+    #[test]
+    fn charset_fallbacks() {
+        let text = "楽天カード株式会社";
+        let (sjis, _, _) = encoding_rs::SHIFT_JIS.encode(text);
+        let (euc, _, _) = encoding_rs::EUC_JP.encode(text);
+        let (jis, _, _) = encoding_rs::ISO_2022_JP.encode(text);
+        // Correctly declared charsets still work.
+        assert_eq!(decode_text(&sjis, Some("Shift_JIS"), false), text);
+        // No charset declared: guessed.
+        assert_eq!(decode_text(&sjis, None, false), text);
+        assert_eq!(decode_text(&euc, None, false), text);
+        assert_eq!(decode_text(&jis, None, false), text);
+        // Wrong charset declared: falls back to the guess.
+        assert_eq!(decode_text(&euc, Some("iso-2022-jp"), false), text);
+        // HTML with only a <meta charset>.
+        let mut html = b"<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=EUC-JP\"></head><body>".to_vec();
+        html.extend_from_slice(&euc);
+        assert!(decode_text(&html, None, true).ends_with(text));
+        assert_eq!(decode_text(b"plain ascii", Some("iso-2022-jp"), false), "plain ascii");
     }
 
     #[test]

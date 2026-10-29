@@ -82,7 +82,15 @@ pub(crate) fn poll_due(elapsed: Option<Duration>, interval: Duration) -> bool {
 }
 
 /// Convert parsed metadata into a DB row. None when no peer can be determined.
+/// Trashed or spam messages are not shown; they are removed locally when Gmail reports them.
+pub(crate) fn is_trashed(label_ids: &[String]) -> bool {
+    label_ids.iter().any(|l| l == "TRASH" || l == "SPAM")
+}
+
 pub(crate) fn to_new_message(account_id: &str, p: &ParsedMetadata) -> Option<NewMessage> {
+    if is_trashed(&p.label_ids) {
+        return None;
+    }
     let peer = p.peer.as_ref()?;
     Some(NewMessage {
         account_id: account_id.to_string(),
@@ -415,6 +423,45 @@ impl SyncManager {
 
     fn emit_messages_changed(&self, conversation_id: i64, message_ids: Vec<i64>) {
         let _ = MessagesChangedEvent { conversation_id, message_ids }.emit(&self.app);
+    }
+
+    /// Mark every unread message of a conversation read (also those not scrolled into view).
+    pub async fn mark_conversation_read(&self, conversation_id: i64) -> Result<()> {
+        let ids = self.db.unread_message_ids(conversation_id)?;
+        self.mark_read(&ids).await
+    }
+
+    /// Move messages to the Gmail trash, then drop them locally. Per account, nothing is removed
+    /// locally unless the remote call succeeded. Conversations left empty are removed.
+    pub async fn trash_messages(&self, message_ids: &[i64]) -> Result<()> {
+        let mut by_account: HashMap<String, Vec<String>> = HashMap::new();
+        for id in message_ids {
+            if let Some(m) = self.db.get_message(*id)? {
+                by_account.entry(m.account_id).or_default().push(m.gmail_id);
+            }
+        }
+        for (acc, gmail_ids) in by_account {
+            self.track(self.client(&acc).trash_messages(&gmail_ids).await)?;
+            let mut convs: HashSet<i64> = HashSet::new();
+            for gid in &gmail_ids {
+                if let Some(cid) = self.db.delete_message(&acc, gid)? {
+                    convs.insert(cid);
+                }
+            }
+            for cid in convs {
+                if !self.db.delete_conversation_if_empty(cid)? {
+                    self.emit_messages_changed(cid, vec![]);
+                }
+            }
+            self.emit_conversations_changed(&acc);
+        }
+        self.refresh_badge();
+        Ok(())
+    }
+
+    pub async fn trash_conversation(&self, conversation_id: i64) -> Result<()> {
+        let ids = self.db.message_ids_of_conversation(conversation_id)?;
+        self.trash_messages(&ids).await
     }
 
     /// Retry pending UNREAD removals for an account.

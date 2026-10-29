@@ -5,7 +5,9 @@ import { commands, events, unwrap } from "../../lib/api";
 import { reloadConversations } from "../../lib/conversations";
 import { useApp } from "../../stores/app";
 import { Avatar } from "../common/Avatar";
-import { BellIcon, BellOffIcon } from "../common/Icons";
+import { markConversationRead, trashConversation, trashMessage } from "../../lib/actions";
+import { ContextMenu } from "../common/ContextMenu";
+import { BellIcon, BellOffIcon, CheckAllIcon, TrashIcon } from "../common/Icons";
 import { ReplyComposer } from "../Composer/ReplyComposer";
 import { MessageBubble } from "./MessageBubble";
 
@@ -240,6 +242,24 @@ export function ChatView({ conversationId }: { conversationId: number }) {
     }
   };
 
+  const [menu, setMenu] = useState<{ x: number; y: number; m: MessageView; selection: string } | null>(null);
+  const openMenu = useCallback(
+    (e: React.MouseEvent, m: MessageView) =>
+      setMenu({ x: e.clientX, y: e.clientY, m, selection: window.getSelection()?.toString() ?? "" }),
+    [],
+  );
+  const deleteMessage = async (m: MessageView) => {
+    if (await trashMessage(m.id, conversationId)) {
+      setData((cur) => (cur ? { ...cur, messages: cur.messages.filter((x) => x.id !== m.id) } : cur));
+    }
+  };
+  const readAll = async () => {
+    if (await markConversationRead(conversationId)) {
+      setData((cur) => (cur ? { ...cur, messages: cur.messages.map((m) => ({ ...m, isRead: true })) } : cur));
+      setFetched((f) => (f ? { ...f, unreadCount: 0 } : f));
+    }
+  };
+
   const name = conv?.peerName?.trim() || conv?.peerEmail || "";
   const msgs = data?.messages ?? [];
 
@@ -257,12 +277,28 @@ export function ChatView({ conversationId }: { conversationId: number }) {
               <input type="checkbox" className="accent-[var(--c-accent)]" checked={conv.allowRemoteImages} onChange={toggleImages} />
               画像を常に表示
             </label>
+            {conv.unreadCount > 0 && (
+              <button
+                className="flex h-7 w-7 items-center justify-center rounded-md text-text-sub hover:bg-selected"
+                title="すべて既読にする"
+                onClick={readAll}
+              >
+                <CheckAllIcon />
+              </button>
+            )}
             <button
               className="flex h-7 w-7 items-center justify-center rounded-md text-text-sub hover:bg-selected"
               title={conv.isMuted ? "ミュート解除" : "ミュート"}
               onClick={toggleMute}
             >
               {conv.isMuted ? <BellOffIcon /> : <BellIcon />}
+            </button>
+            <button
+              className="flex h-7 w-7 items-center justify-center rounded-md text-text-sub hover:bg-selected"
+              title="会話を削除"
+              onClick={() => void trashConversation(conv)}
+            >
+              <TrashIcon />
             </button>
           </>
         )}
@@ -303,12 +339,25 @@ export function ChatView({ conversationId }: { conversationId: number }) {
                   highlight={highlightId === m.id}
                   fresh={freshIds.has(m.id)}
                   conversationId={conversationId}
+                  onMenu={openMenu}
                 />
               );
             }}
           />
         )}
       </div>
+
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            ...(menu.selection ? [{ label: "コピー", onClick: () => void navigator.clipboard.writeText(menu.selection) }] : []),
+            { label: "このメールを削除…", onClick: () => void deleteMessage(menu.m) },
+          ]}
+        />
+      )}
 
       <ReplyComposer accountId={accountId} conversationId={conversationId} />
     </div>

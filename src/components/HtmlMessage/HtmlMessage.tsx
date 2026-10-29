@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HtmlContent } from "../../bindings";
 import { commands, unwrap } from "../../lib/api";
 
-/** Sandboxed HTML mail view. No scripts, no same-origin: height can't be measured, so it is fixed. */
+/**
+ * Sandboxed HTML mail view. Scripts never run (no `allow-scripts`, sanitized HTML, CSP
+ * `default-src 'none'` inside). `allow-same-origin` only lets this component read the rendered
+ * height so the frame grows to fit the mail instead of scrolling inside a fixed box.
+ */
 export function HtmlMessage({ messageId, conversationId }: { messageId: number; conversationId: number }) {
   const [content, setContent] = useState<HtmlContent | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tall, setTall] = useState(false);
+  const [height, setHeight] = useState(200);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const observer = useRef<ResizeObserver | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -20,6 +26,20 @@ export function HtmlMessage({ messageId, conversationId }: { messageId: number; 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => () => observer.current?.disconnect(), []);
+
+  // Fit the frame to its document (again when images load or the width changes).
+  const fit = () => {
+    const doc = frame.current?.contentDocument;
+    if (!doc?.documentElement) return;
+    const measure = () => setHeight(Math.max(60, Math.ceil(doc.documentElement.scrollHeight)));
+    measure();
+    observer.current?.disconnect();
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(doc.documentElement);
+    if (doc.body) observer.current.observe(doc.body);
+  };
 
   const allowImages = async () => {
     try {
@@ -44,15 +64,15 @@ export function HtmlMessage({ messageId, conversationId }: { messageId: number; 
         </div>
       )}
       <iframe
+        ref={frame}
         title="HTML メール"
-        sandbox="allow-popups allow-popups-to-escape-sandbox"
+        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         srcDoc={content.html}
+        onLoad={fit}
+        scrolling="no"
         className="w-full rounded-lg border border-separator bg-white"
-        style={{ height: tall ? 900 : 480 }}
+        style={{ height }}
       />
-      <button className="mt-1 text-[12px] text-accent hover:underline" onClick={() => setTall((v) => !v)}>
-        {tall ? "縮小" : "全体を表示"}
-      </button>
     </div>
   );
 }

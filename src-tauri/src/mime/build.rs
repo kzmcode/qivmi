@@ -108,7 +108,7 @@ pub fn build_message(mail: &OutgoingMail) -> crate::error::Result<Vec<u8>> {
         .rsplit_once('@')
         .map(|(_, d)| d.trim())
         .filter(|d| !d.is_empty())
-        .unwrap_or("quiv.local");
+        .unwrap_or("qivmi.local");
     let mut b = MessageBuilder::new()
         .from(Address::new_address(
             from_name.as_deref().filter(|n| !n.is_empty()),
@@ -153,7 +153,7 @@ pub fn build_message(mail: &OutgoingMail) -> crate::error::Result<Vec<u8>> {
                 .map(strip_angle)
                 .filter(|c| !c.is_empty() && !c.chars().any(|ch| ch.is_control() || ch.is_whitespace()))
                 .map(|c| c.to_string())
-                .unwrap_or_else(|| format!("{}@quiv.local", random_hex()));
+                .unwrap_or_else(|| format!("{}@qivmi.local", random_hex()));
             parts.push(
                 MimePart::new(safe_mime(&img.mime_type).unwrap_or("application/octet-stream").to_string(), img.data.as_slice())
                     .inline()

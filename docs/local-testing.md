@@ -15,7 +15,7 @@ npm run tauri dev
 
 Vite の開発サーバー（`localhost:1420`）とアプリが起動し、フロントエンドの変更は即時反映されます。Rust 側を変更すると自動で再ビルドされます。
 
-- ログ：ターミナルと `~/Library/Logs/quiv/`
+- ログ：ターミナルと `~/Library/Logs/qivmi/`
 - 初回起動ウィザードで OAuth クライアントの JSON を取り込み、ログインします
 
 ## 2. CLI を試す
@@ -32,15 +32,15 @@ cargo run --release -- setup --check  # 設定の確認
 
 ```sh
 npx tauri build --bundles app
-open src-tauri/target/release/bundle/macos/quiv.app
+open src-tauri/target/release/bundle/macos/Qivmi.app
 ```
 
 Homebrew で配布されるものとほぼ同じ `.app` です（ad-hoc 署名）。通知・Dock バッジ・ウィンドウ半透明・添付ファイルの quarantine など、**`.app` として起動しないと正しく確認できない項目はこちらで確認**してください。
 
-`~/Applications` への配置（`quiv install-app`）も試せます：
+`~/Applications` への配置（`qivmi install-app`）も試せます：
 
 ```sh
-src-tauri/target/release/bundle/macos/quiv.app/Contents/MacOS/quiv install-app
+src-tauri/target/release/bundle/macos/Qivmi.app/Contents/MacOS/qivmi install-app
 ```
 
 ## 4. 確認項目
@@ -49,10 +49,10 @@ src-tauri/target/release/bundle/macos/quiv.app/Contents/MacOS/quiv install-app
 
 ## 5. 注意点
 
-- **データは本番と共通**です。開発モードでもリリースビルドでも、`~/Library/Application Support/quiv/`（DB）とキーチェーン（サービス名 `app.quiv.desktop`）を使います
-- やり直したいときは `quiv reset --all` で、DB・ログ・一時ファイルと、キーチェーンに保存したトークン・クライアント情報を削除できます
+- **データは本番と共通**です。開発モードでもリリースビルドでも、`~/Library/Application Support/qivmi/`（DB）とキーチェーン（サービス名 `app.qivmi.desktop`）を使います
+- やり直したいときは `qivmi reset --all` で、DB・ログ・一時ファイルと、キーチェーンに保存したトークン・クライアント情報を削除できます
   ```sh
   cd src-tauri && cargo run --release -- reset --all
   ```
 - ビルドし直すたびにバイナリの署名が変わるため、キーチェーンの許可ダイアログが出ることがあります。「常に許可」を選んでください
-- 通知の許可は、`.app` の場合は「システム設定 → 通知 → quiv」に出ます。開発モードでは通知の挙動が `.app` と異なることがあります
+- 通知の許可は、`.app` の場合は「システム設定 → 通知 → Qivmi」に出ます。開発モードでは通知の挙動が `.app` と異なることがあります

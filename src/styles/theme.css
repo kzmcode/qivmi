@@ -84,16 +84,16 @@ textarea,
 }
 
 /* Animations (§3.7) */
-@keyframes quiv-fade-in {
+@keyframes qivmi-fade-in {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes quiv-crossfade {
+@keyframes qivmi-crossfade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-.anim-bubble-in { animation: quiv-fade-in 150ms ease-out; }
-.anim-crossfade { animation: quiv-crossfade 200ms ease-out; }
+.anim-bubble-in { animation: qivmi-fade-in 150ms ease-out; }
+.anim-crossfade { animation: qivmi-crossfade 200ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -1,0 +1,8 @@
+# GitHub Pages (Settings → Pages → Deploy from branch: main /docs)
+# Publishes only the homepage and privacy policy, not the developer notes.
+title: Qivmi
+description: Gmail をチャット形式で読む macOS アプリ
+exclude:
+  - local-testing.md
+  - manual-steps.md
+  - security-review.md

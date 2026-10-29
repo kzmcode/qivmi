@@ -1,19 +1,19 @@
 # セキュリティレビュー結果（2026-10-12）
 
-対象：quiv v0.1.0 の全ソース（Rust バックエンド、React フロントエンド、Tauri 設定、CLI、GitHub Actions）。
+対象：Qivmi v0.1.0 の全ソース（Rust バックエンド、React フロントエンド、Tauri 設定、CLI、GitHub Actions）。
 方法：コードレビューと、疑わしい箇所の単体テスト・実験による確認。
 
 ## 修正済み
 
 | 重要度 | 問題 | 内容 | 修正 |
 |--------|------|------|------|
-| 高 | 添付ファイルに quarantine 属性が付かない | quiv が書き出した添付ファイルには `com.apple.quarantine` が付かないため、Gatekeeper の確認なしに開かれていた。`.terminal` ファイルや、アプリ入りの zip などをメールで送られ「開く」を押すと、警告なしにコードが実行されうる | `Info.plist` に `LSFileQuarantineEnabled` を追加。さらに「開く」「保存…」で書き出したファイルに明示的に quarantine 属性を付与（`commands/mod.rs` の `quarantine`） |
+| 高 | 添付ファイルに quarantine 属性が付かない | Qivmi が書き出した添付ファイルには `com.apple.quarantine` が付かないため、Gatekeeper の確認なしに開かれていた。`.terminal` ファイルや、アプリ入りの zip などをメールで送られ「開く」を押すと、警告なしにコードが実行されうる | `Info.plist` に `LSFileQuarantineEnabled` を追加。さらに「開く」「保存…」で書き出したファイルに明示的に quarantine 属性を付与（`commands/mod.rs` の `quarantine`） |
 | 中 | 送信メールのヘッダーインジェクション | 件名・宛先・表示名に含まれる CR/LF がそのままヘッダーに出力されていた（実験で `Bcc:` 行の注入を確認）。受信メールの件名はエンコードされた CR/LF を含みうるため、攻撃者からのメールに返信すると、本人が気づかないまま第三者に Bcc されうる | `mime/build.rs` で、件名・表示名・添付ファイル名の制御文字を空白に置換。不正なアドレスと MIME タイプは拒否。回帰テストを追加 |
 | 中 | アプリ内ナビゲーションの制限がない | HTML メール内のリンク（`target=_blank`）や外部への遷移について、扱いが定まっていなかった | メインウィンドウをコードで生成し、`on_navigation` でアプリ自身のコンテンツ以外への遷移を拒否するようにした。`on_new_window` では、http(s)/mailto リンクを既定のブラウザで開く（新しいアプリ内ウィンドウは作らない） |
 | 低〜中 | サニタイズ後の HTML への値の挿入 | インライン画像（`cid:`）を data URI に置換する際、メール由来の MIME タイプを検証せずに HTML へ挿入していた。iframe の sandbox と CSP で実害は限定的だった | `image/*` の安全なトークンだけを受け付けるようにした |
 | 低 | OAuth ループバックへの妨害 | 同じ Mac 上の他のプロセスが、ループバックポートに偽のリダイレクトを送ってログインを中断させたり、接続したまま待機させて止めたりできた | `state` が一致しないリクエストは無視して待ち続けるようにした。接続ごとに 5 秒の読み取りタイムアウトを追加。テストを追加 |
 | 中 | アカウント削除後のデータ残存 | SQL 上の削除後も本文・下書き・送信待ちメールが DB/WAL に残ることを再現 | SQLite と FTS5 の secure-delete を有効化。アカウント削除後に VACUUM と WAL の TRUNCATE checkpoint を実行し、失敗はエラーとして返す。既存 DB は schema v2 移行で FTS を再構築し、過去の削除跡も消去 |
-| 中 | 完全リセット後のトークン残存 | 通常の `reset` 後は DB がなく、`reset --all` が認証トークンの削除対象を取得できなかった | DB に依存せず、macOS キーチェーンから quiv のサービス名に一致する全認証情報を削除。個別削除も OS のエラーを返す API に変更し、アカウント削除時の認証情報削除失敗を利用者に返す |
+| 中 | 完全リセット後のトークン残存 | 通常の `reset` 後は DB がなく、`reset --all` が認証トークンの削除対象を取得できなかった | DB に依存せず、macOS キーチェーンから Qivmi のサービス名に一致する全認証情報を削除。個別削除も OS のエラーを返す API に変更し、アカウント削除時の認証情報削除失敗を利用者に返す |
 | 中（条件付き） | quarantine 設定失敗でも添付を開く | xattr 失敗をログに記録した後も起動していた | quarantine を設定してから内容を書き込む。失敗時は開く処理を中断し、保存先の既存内容を保持 |
 | 低（条件付き） | ローカルファイルの権限が環境依存 | 検証環境で DB は 644、ディレクトリは 755。親ディレクトリにアクセスできる利用者が読み取れる | DB・WAL・SHM・添付ファイルは 600、アプリのデータ・ログ・添付用ディレクトリは 700。既存 DB の権限も起動時に修正 |
 | 低 | CI アクションの参照先が可変 | タグやブランチの変更で別コードが実行される | CI/release のすべてのアクションを公式リポジトリで取得したコミット SHA に固定。GITHUB_TOKEN は contents:read。CI に依存関係監査を追加 |
@@ -22,7 +22,7 @@
 
 - **OAuth**：PKCE（S256）と `state` を検証している。リダイレクト先は `127.0.0.1` のみに bind。リフレッシュトークンとクライアントシークレットはキーチェーンに保存し、ログやファイルには出力していない
 - **SQL**：すべてプレースホルダーを使用。FTS5 のクエリはフレーズとしてエスケープし、LIKE は `%` `_` をエスケープしている
-- **HTML メール**：ammonia でサニタイズ（script / iframe / form / イベント属性を除去。href は http, https, mailto, tel のみ）。iframe は `allow-scripts` と `allow-same-origin` なしの sandbox。iframe 内でも CSP（`default-src 'none'`）を設定し、外部画像はブロックしている（サニタイザーとの二重防御）
+- **HTML メール**：ammonia でサニタイズ（script / iframe / form / イベント属性を除去。href は http, https, mailto, tel のみ）。iframe は `allow-scripts` なしの sandbox（スクリプトは一切実行されない）。2026-10-28 に、内容の高さを親側から測るため `allow-same-origin` を追加した。スクリプトが動かない限り同一オリジンでも悪用経路はないが、サニタイザーと CSP の防御が前提になる。`<style>` は CSS をサニタイズして許可（`<` とバックスラッシュを除去し、`@import`・`expression()` 等を含む規則を削除）。iframe 内でも CSP（`default-src 'none'`）を設定し、外部画像はブロックしている（サニタイザーとの二重防御）
 - **フロントエンド**：`dangerouslySetInnerHTML` を使用していない。アプリ全体の CSP は `script-src 'self'`。Tauri の権限（capabilities）は main ウィンドウに必要な最小限
 - **ファイル削除**：`delete_file` は `client_secret*.json` のみ削除可能
 - **CLI**：外部コマンドは引数配列で渡しており、シェルを経由しない

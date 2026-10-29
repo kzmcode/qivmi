@@ -15,11 +15,17 @@ pub struct BatchPart {
 /// Build a multipart/mixed body; `paths[i]` is the relative request line target
 /// (e.g. `/gmail/v1/users/me/messages/abc?format=full`). Returns (boundary, body).
 pub fn build_batch_body(paths: &[String]) -> (String, String) {
-    let boundary = format!("quiv_batch_{}", crate::auth::oauth::random_urlsafe(12).replace(['-', '_'], "x"));
+    build_batch_body_with_method("GET", paths)
+}
+
+/// Like [`build_batch_body`] with another method. Sub-requests carry no body (e.g. `POST .../trash`).
+pub fn build_batch_body_with_method(method: &str, paths: &[String]) -> (String, String) {
+    let boundary = format!("qivmi_batch_{}", crate::auth::oauth::random_urlsafe(12).replace(['-', '_'], "x"));
+    let extra = if method == "GET" { "" } else { "Content-Length: 0\r\n" };
     let mut body = String::new();
     for (i, p) in paths.iter().enumerate() {
         body.push_str(&format!(
-            "--{boundary}\r\nContent-Type: application/http\r\nContent-ID: <{i}>\r\n\r\nGET {p}\r\n\r\n"
+            "--{boundary}\r\nContent-Type: application/http\r\nContent-ID: <{i}>\r\n\r\n{method} {p}\r\n{extra}\r\n"
         ));
     }
     body.push_str(&format!("--{boundary}--\r\n"));

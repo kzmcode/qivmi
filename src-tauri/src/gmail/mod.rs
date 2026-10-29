@@ -72,11 +72,23 @@ fn parse_error_body(body: &str) -> (String, Vec<String>) {
     (msg, reasons)
 }
 
-fn is_retryable(status: u16, reasons: &[String]) -> bool {
+/// Per-user/per-minute quota errors. Google reports these as 429 or as 403 with
+/// `rateLimitExceeded`, `RATE_LIMIT_EXCEEDED` or only a "Quota exceeded ... per minute" message.
+fn is_rate_limited(status: u16, message: &str, reasons: &[String]) -> bool {
     status == 429
-        || (500..600).contains(&status)
-        || (status == 403 && reasons.iter().any(|r| r == "userRateLimitExceeded" || r == "rateLimitExceeded"))
+        || (status == 403
+            && (reasons.iter().any(|r| {
+                let r = r.to_ascii_lowercase();
+                r == "userratelimitexceeded" || r == "ratelimitexceeded" || r == "rate_limit_exceeded"
+            }) || (message.contains("Quota exceeded") && message.contains("per minute"))))
 }
+
+fn is_retryable(status: u16, message: &str, reasons: &[String]) -> bool {
+    (500..600).contains(&status) || is_rate_limited(status, message, reasons)
+}
+
+/// After a quota error, wait out Google's per-minute window before any further request.
+const RATE_LIMIT_PAUSE: Duration = Duration::from_secs(60);
 
 async fn backoff(attempt: u32) {
     let base = 500u64 * (1u64 << attempt.min(6));
@@ -134,7 +146,11 @@ impl GmailClient {
             }
             let text = String::from_utf8_lossy(&bytes);
             let (message, reasons) = parse_error_body(&text);
-            if is_retryable(status, &reasons) {
+            if is_retryable(status, &message, &reasons) {
+                if is_rate_limited(status, &message, &reasons) {
+                    log::warn!("gmail quota exceeded for {}; pausing requests for {}s", self.account_id, RATE_LIMIT_PAUSE.as_secs());
+                    self.limiter.pause(RATE_LIMIT_PAUSE).await;
+                }
                 if attempt + 1 < MAX_ATTEMPTS {
                     backoff(attempt).await;
                     attempt += 1;
@@ -191,14 +207,33 @@ impl GmailClient {
             }
             ser.finish()
         };
+        let parts = self.batch_call("GET", ids, |id| format!("/gmail/v1/users/me/messages/{id}?{qs}")).await?;
+        parts
+            .into_iter()
+            .filter(|p| (200..300).contains(&p.status))
+            .map(|p| Ok(serde_json::from_str::<GmailMessage>(&p.body)?))
+            .collect()
+    }
+
+    /// messages.trash for many ids via the batch endpoint (5 units each). Unlike adding the TRASH
+    /// label with batchModify, this also removes INBOX like Gmail's own "Delete". Missing ids are
+    /// ignored.
+    pub async fn trash_messages(&self, ids: &[String]) -> Result<()> {
+        self.batch_call("POST", ids, |id| format!("/gmail/v1/users/me/messages/{id}/trash")).await?;
+        Ok(())
+    }
+
+    /// Run one sub-request per id through the batch endpoint (chunks of BATCH_LIMIT, 5 units each).
+    /// Returns the final 2xx/404 parts; retryable failures (quota, 5xx, missing parts) are retried
+    /// with backoff, other errors abort.
+    async fn batch_call(&self, method: &str, ids: &[String], path: impl Fn(&str) -> String) -> Result<Vec<batch::BatchPart>> {
         let mut out = Vec::with_capacity(ids.len());
         for chunk in ids.chunks(BATCH_LIMIT) {
             let mut pending: Vec<&String> = chunk.iter().collect();
             let mut attempt = 0u32;
             while !pending.is_empty() {
-                let paths: Vec<String> =
-                    pending.iter().map(|id| format!("/gmail/v1/users/me/messages/{id}?{qs}")).collect();
-                let (boundary, body) = batch::build_batch_body(&paths);
+                let paths: Vec<String> = pending.iter().map(|id| path(id)).collect();
+                let (boundary, body) = batch::build_batch_body_with_method(method, &paths);
                 let ct = format!("multipart/mixed; boundary={boundary}");
                 let (headers, bytes) = self
                     .execute(5 * pending.len() as u32, |h| {
@@ -213,17 +248,17 @@ impl GmailClient {
                 let parts = batch::parse_batch_response(&resp_ct, &String::from_utf8_lossy(&bytes))?;
                 let mut retry: Vec<&String> = Vec::new();
                 let mut last_err: Option<Error> = None;
+                let mut rate_limited = false;
                 let mut seen = vec![false; pending.len()];
                 for p in parts {
                     let Some(&id) = pending.get(p.index) else { continue };
                     seen[p.index] = true;
-                    if (200..300).contains(&p.status) {
-                        out.push(serde_json::from_str::<GmailMessage>(&p.body)?);
-                    } else if p.status == 404 {
-                        continue;
+                    if (200..300).contains(&p.status) || p.status == 404 {
+                        out.push(p);
                     } else {
                         let (message, reasons) = parse_error_body(&p.body);
-                        if is_retryable(p.status, &reasons) {
+                        if is_retryable(p.status, &message, &reasons) {
+                            rate_limited |= is_rate_limited(p.status, &message, &reasons);
                             retry.push(id);
                             last_err = Some(Error::Api { status: p.status, message });
                         } else {
@@ -243,6 +278,10 @@ impl GmailClient {
                 attempt += 1;
                 if attempt >= MAX_ATTEMPTS {
                     return Err(last_err.unwrap_or(Error::RateLimited));
+                }
+                if rate_limited {
+                    log::warn!("gmail quota exceeded in batch for {}; pausing requests for {}s", self.account_id, RATE_LIMIT_PAUSE.as_secs());
+                    self.limiter.pause(RATE_LIMIT_PAUSE).await;
                 }
                 backoff(attempt).await;
                 pending = retry;
@@ -301,7 +340,7 @@ impl GmailClient {
             }
             Some(t) => {
                 // multipart/related: JSON metadata (threadId) + message/rfc822 media.
-                let boundary = format!("quivsend{}", crate::auth::oauth::random_urlsafe(12).replace(['-', '_'], "x"));
+                let boundary = format!("qivmisend{}", crate::auth::oauth::random_urlsafe(12).replace(['-', '_'], "x"));
                 let meta = serde_json::json!({ "threadId": t }).to_string();
                 let mut body = Vec::with_capacity(rfc822.len() + 512);
                 body.extend_from_slice(
@@ -366,10 +405,15 @@ mod tests {
             r#"{"error":{"code":403,"message":"Rate Limit Exceeded","errors":[{"reason":"userRateLimitExceeded"}]}}"#,
         );
         assert_eq!(m, "Rate Limit Exceeded");
-        assert!(is_retryable(403, &r));
-        assert!(!is_retryable(403, &["forbidden".to_string()]));
-        assert!(is_retryable(503, &[]));
-        assert!(!is_retryable(400, &[]));
+        assert!(is_retryable(403, "", &r));
+        assert!(!is_retryable(403, "", &["forbidden".to_string()]));
+        assert!(is_retryable(503, "", &[]));
+        assert!(!is_retryable(400, "", &[]));
+        // The error seen in practice: no `errors[].reason`, only the message.
+        let quota = "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user' of service 'gmail.googleapis.com' for consumer 'project_number:1'.";
+        assert!(is_rate_limited(403, quota, &[]));
+        assert!(is_rate_limited(403, "", &["RATE_LIMIT_EXCEEDED".to_string()]));
+        assert!(!is_rate_limited(403, "Daily Limit Exceeded", &[]));
     }
 
     #[test]

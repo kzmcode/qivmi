@@ -14,7 +14,7 @@ use tokio::sync::Mutex;
 use crate::error::{Error, Result};
 use crate::models::ClientInfo;
 
-pub const KEYCHAIN_SERVICE: &str = "app.quiv.desktop";
+pub const KEYCHAIN_SERVICE: &str = "app.qivmi.desktop";
 pub const SCOPES: &[&str] = &["https://www.googleapis.com/auth/gmail.modify", "openid", "email"];
 pub const SCOPE_PUBSUB: &str = "https://www.googleapis.com/auth/pubsub";
 

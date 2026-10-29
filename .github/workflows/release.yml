@@ -43,7 +43,7 @@ jobs:
       - name: Checkout tap
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: ${{ github.repository_owner }}/homebrew-quiv
+          repository: ${{ github.repository_owner }}/homebrew-qivmi
           token: ${{ secrets.TAP_GITHUB_TOKEN }}
           path: tap
 
@@ -53,8 +53,8 @@ jobs:
           URL: ${{ steps.tarball.outputs.url }}
           SHA: ${{ steps.tarball.outputs.sha }}
         run: |
-          sed -i -E "s|^  url \".*\"|  url \"${URL}\"|" Formula/quiv.rb
-          sed -i -E "s|^  sha256 \".*\"|  sha256 \"${SHA}\"|" Formula/quiv.rb
+          sed -i -E "s|^  url \".*\"|  url \"${URL}\"|" Formula/qivmi.rb
+          sed -i -E "s|^  sha256 \".*\"|  sha256 \"${SHA}\"|" Formula/qivmi.rb
           git diff
 
       - name: Commit and push
@@ -64,9 +64,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/quiv.rb
+          git add Formula/qivmi.rb
           git diff --cached --quiet && echo "no changes" && exit 0
-          git commit -m "quiv ${TAG#v}"
+          git commit -m "qivmi ${TAG#v}"
           git push
 
   verify-formula:
@@ -76,10 +76,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Tap
-        run: brew tap ${{ github.repository_owner }}/quiv
+        run: brew tap ${{ github.repository_owner }}/qivmi
       - name: Audit
-        run: brew audit --strict --online ${{ github.repository_owner }}/quiv/quiv
+        run: brew audit --strict --online ${{ github.repository_owner }}/qivmi/qivmi
       - name: Install from source
-        run: brew install --build-from-source ${{ github.repository_owner }}/quiv/quiv
+        run: brew install --build-from-source ${{ github.repository_owner }}/qivmi/qivmi
       - name: Test
-        run: brew test ${{ github.repository_owner }}/quiv/quiv
+        run: brew test ${{ github.repository_owner }}/qivmi/qivmi

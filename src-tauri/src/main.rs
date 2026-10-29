@@ -3,8 +3,8 @@
 
 fn main() {
     // With a subcommand (or --version/--help) run as CLI without opening a window.
-    if std::env::args_os().len() > 1 && !quiv_lib::cli::is_gui_launch() {
-        std::process::exit(quiv_lib::cli::run());
+    if std::env::args_os().len() > 1 && !qivmi_lib::cli::is_gui_launch() {
+        std::process::exit(qivmi_lib::cli::run());
     }
-    quiv_lib::run()
+    qivmi_lib::run()
 }

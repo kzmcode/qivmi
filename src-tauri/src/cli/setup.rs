@@ -1,4 +1,4 @@
-//! `quiv setup [--resume] [--check]` (requirements 2.8.1).
+//! `qivmi setup [--resume] [--check]` (requirements 2.8.1).
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
@@ -11,6 +11,10 @@ use crate::db::Db;
 use crate::gmail::ratelimit::{RateLimiter, UNITS_PER_MINUTE};
 use crate::gmail::GmailClient;
 use crate::paths;
+
+/// Qivmi's GitHub Pages site (homepage + privacy policy), required to publish the consent screen.
+const PAGES_URL: &str = "https://OWNER.github.io/qivmi";
+const PAGES_DOMAIN: &str = "OWNER.github.io";
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct SetupState {
@@ -65,7 +69,7 @@ pub fn run_setup(resume: bool) -> i32 {
     if resume && !state.completed.is_empty() {
         println!("前回の続きから再開します（完了済みステップ: {:?}）。", state.completed);
     }
-    println!("{}", bold("quiv セットアップ"));
+    println!("{}", bold("Qivmi セットアップ"));
     println!("自分の Google Cloud プロジェクトに OAuth クライアントを作成して Gmail に接続します（すべて無料）。\n");
 
     // Step 1
@@ -83,7 +87,7 @@ pub fn run_setup(resume: bool) -> i32 {
                     use_gcloud = true;
                 }
                 None => {
-                    println!("{}", warn_style("gcloud にログインしていません。自動化したい場合は別ターミナルで `gcloud auth login` を実行し、`quiv setup --resume` で再開してください。"));
+                    println!("{}", warn_style("gcloud にログインしていません。自動化したい場合は別ターミナルで `gcloud auth login` を実行し、`qivmi setup --resume` で再開してください。"));
                     println!("今回は手動（ブラウザ案内）で進めます。");
                 }
             }
@@ -122,7 +126,7 @@ pub fn run_setup(resume: bool) -> i32 {
         if !use_gcloud && !(state.done(2) && state.done(3)) {
             println!("\n{}", bold("[2-3/8] プロジェクト作成と Gmail API 有効化（手動）"));
             if project_id.is_none() {
-                println!("ブラウザでプロジェクト作成ページを開きます。プロジェクト名は `quiv` など自由です。");
+                println!("ブラウザでプロジェクト作成ページを開きます。プロジェクト名は `qivmi` など自由です。");
                 open_url("https://console.cloud.google.com/projectcreate");
                 println!("作成後、プロジェクト ID（名前の下に表示される英数字とハイフンの文字列）を入力してください。");
                 loop {
@@ -151,7 +155,7 @@ pub fn run_setup(resume: bool) -> i32 {
     let pid = match state.project_id.clone() {
         Some(p) => p,
         None => {
-            eprintln!("プロジェクト ID が不明です。`quiv setup` を最初からやり直してください。");
+            eprintln!("プロジェクト ID が不明です。`qivmi setup` を最初からやり直してください。");
             return 1;
         }
     };
@@ -161,10 +165,14 @@ pub fn run_setup(resume: bool) -> i32 {
     if !state.done(4) {
         println!("\n{}", bold("[4/8] OAuth 同意画面の設定"));
         println!("ブラウザで「Google Auth Platform」を開きます。表示される案内に従い、次の値を入力してください。");
-        println!("  アプリ名         : {}", bold("quiv"));
+        println!("  アプリ名         : {}", bold("Qivmi"));
         println!("  対象 (User type) : {}", bold("外部"));
         println!("  サポートメール   : {}", bold(support_email.as_deref().unwrap_or("自分の Gmail アドレス")));
         println!("  連絡先メール     : 自分のアドレス");
+        println!("  ホームページ     : {}", bold(&format!("{PAGES_URL}/")));
+        println!("  プライバシー ポリシー: {}", bold(&format!("{PAGES_URL}/privacy")));
+        println!("  承認済みドメイン : {}", bold(PAGES_DOMAIN));
+        println!("    （ホームページとプライバシー ポリシーがないと「本番環境」に公開できません。ロゴは設定しないでください）");
         println!("  スコープ         : {}, {}, {}", bold("https://www.googleapis.com/auth/gmail.modify"), bold("openid"), bold("email"));
         println!("    （「データアクセス」→「スコープを追加または削除」から追加）");
         open_url(&format!("https://console.cloud.google.com/auth/branding?project={pid}"));
@@ -186,11 +194,11 @@ pub fn run_setup(resume: bool) -> i32 {
         loop {
             match prompt(&warn_style("「本番環境」に公開しましたか？ [y/N]: ")) {
                 Some(s) if matches!(s.trim().to_lowercase().as_str(), "y" | "yes") => break,
-                Some(_) => println!("公開ステータスが「本番環境」になるまで次に進めません（Ctrl-C で中断し、`quiv setup --resume` で再開できます）。"),
+                Some(_) => println!("公開ステータスが「本番環境」になるまで次に進めません（Ctrl-C で中断し、`qivmi setup --resume` で再開できます）。"),
                 None => return 1,
             }
         }
-        println!("（初回ログイン時に「Google はこのアプリを確認していません」と出たら「詳細」→「quiv（安全ではないページ）に移動」で進みます。自分のプロジェクトなので問題ありません）");
+        println!("（初回ログイン時に「Google はこのアプリを確認していません」と出たら「詳細」→「Qivmi（安全ではないページ）に移動」で進みます。自分のプロジェクトなので問題ありません）");
         state.mark(&[5]);
     }
 
@@ -198,7 +206,7 @@ pub fn run_setup(resume: bool) -> i32 {
     if !state.done(6) {
         println!("\n{}", bold("[6/8] OAuth クライアント ID の作成"));
         println!("  アプリケーションの種類: {}", bold("デスクトップ アプリ"));
-        println!("  名前: 任意（例: quiv）");
+        println!("  名前: 任意（例: qivmi）");
         println!("作成後、「JSON をダウンロード」で client_secret_*.json を保存してください。");
         open_url(&format!("https://console.cloud.google.com/auth/clients/create?project={pid}"));
         println!("（既に作成済みの場合: https://console.cloud.google.com/auth/clients?project={pid} ）");
@@ -272,14 +280,14 @@ pub fn run_setup(resume: bool) -> i32 {
         Ok((email, profile_email)) => {
             state.mark(&[8]);
             println!("\n{} {} （{}）でログインし、Gmail への接続を確認しました。", ok_style("セットアップ完了:"), email, profile_email);
-            println!("quiv アプリを起動すると、初回同期が自動的に始まります。");
+            println!("Qivmi アプリを起動すると、初回同期が自動的に始まります。");
             let _ = std::fs::remove_file(SetupState::path());
             0
         }
         Err(e) => {
             eprintln!("{}", err_style(&format!("ログインまたは動作確認に失敗しました: {e}")));
             eprintln!("原因の候補: 同意画面が「テスト」のまま／スコープ未設定／クライアントの種類が「デスクトップ」ではない。");
-            eprintln!("修正後 `quiv setup --resume` で再開できます。");
+            eprintln!("修正後 `qivmi setup --resume` で再開できます。");
             1
         }
     }
@@ -287,7 +295,7 @@ pub fn run_setup(resume: bool) -> i32 {
 
 pub fn run_check() -> i32 {
     let mut ok = true;
-    println!("{}", bold("quiv セットアップ診断"));
+    println!("{}", bold("Qivmi セットアップ診断"));
 
     match keychain::load_client() {
         Ok(Some(c)) => {
@@ -298,7 +306,7 @@ pub fn run_check() -> i32 {
         }
         Ok(None) => {
             ok = false;
-            println!("{} OAuth クライアント: 未登録（`quiv setup` を実行してください）", err_style("NG "));
+            println!("{} OAuth クライアント: 未登録（`qivmi setup` を実行してください）", err_style("NG "));
         }
         Err(e) => {
             ok = false;

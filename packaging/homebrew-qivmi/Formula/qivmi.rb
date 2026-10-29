@@ -1,7 +1,7 @@
-class Quiv < Formula
+class Qivmi < Formula
   desc "Gmail chat viewer for macOS (Tauri)"
-  homepage "https://github.com/OWNER/quiv"
-  url "https://github.com/OWNER/quiv/archive/refs/tags/v0.1.0.tar.gz"
+  homepage "https://github.com/OWNER/qivmi"
+  url "https://github.com/OWNER/qivmi/archive/refs/tags/v0.1.0.tar.gz"
   sha256 "PLACEHOLDER"
   license "MIT"
 
@@ -15,22 +15,22 @@ class Quiv < Formula
   def install
     system "npm", "ci"
     system "npx", "tauri", "build", "--bundles", "app"
-    prefix.install "src-tauri/target/release/bundle/macos/quiv.app"
-    bin.install_symlink prefix/"quiv.app/Contents/MacOS/quiv"
+    prefix.install "src-tauri/target/release/bundle/macos/Qivmi.app"
+    bin.install_symlink prefix/"Qivmi.app/Contents/MacOS/qivmi"
   end
 
   def caveats
     <<~EOS
       Place the app in ~/Applications and finish the Gmail setup:
 
-        quiv install-app
-        quiv setup
+        qivmi install-app
+        qivmi setup
 
-      After `brew upgrade quiv`, run `quiv install-app` again.
+      After `brew upgrade qivmi`, run `qivmi install-app` again.
     EOS
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/quiv --version")
+    assert_match version.to_s, shell_output("#{bin}/qivmi --version")
   end
 end

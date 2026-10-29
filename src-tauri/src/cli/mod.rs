@@ -1,6 +1,7 @@
 //! CLI subcommands (clap): `setup [--resume] [--check]`, `install-app`, `uninstall-app`,
 //! `reset [--all]`, `--version`. Runs without opening a window.
 mod app;
+mod debug;
 mod setup;
 mod util;
 
@@ -13,7 +14,7 @@ pub fn is_gui_launch() -> bool {
 }
 
 #[derive(Parser)]
-#[command(name = "quiv", version, about = "Gmail をチャット形式で読む macOS アプリ quiv", disable_help_subcommand = true)]
+#[command(name = "qivmi", version, about = "Gmail をチャット形式で読む macOS アプリ Qivmi", disable_help_subcommand = true)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Cmd>,
@@ -30,9 +31,9 @@ enum Cmd {
         #[arg(long)]
         check: bool,
     },
-    /// quiv.app を ~/Applications にコピーする
+    /// Qivmi.app を ~/Applications にコピーする
     InstallApp,
-    /// ~/Applications/quiv.app を削除する
+    /// ~/Applications/Qivmi.app を削除する
     UninstallApp {
         /// 確認を省略する
         #[arg(short, long)]
@@ -47,6 +48,9 @@ enum Cmd {
         #[arg(short, long)]
         yes: bool,
     },
+    /// Print a message's MIME structure (diagnostics; no content is printed)
+    #[command(hide = true)]
+    DebugMime { gmail_id: String },
 }
 
 /// Parse args and run. Returns process exit code.
@@ -69,5 +73,6 @@ pub fn run() -> i32 {
         Some(Cmd::InstallApp) => app::install_app(),
         Some(Cmd::UninstallApp { yes }) => app::uninstall_app(yes),
         Some(Cmd::Reset { all, yes }) => app::reset(all, yes),
+        Some(Cmd::DebugMime { gmail_id }) => debug::run(&gmail_id),
     }
 }

@@ -245,6 +245,11 @@ impl Db {
         .optional()?)
     }
 
+    pub fn account_of_gmail_id(&self, gmail_id: &str) -> Result<Option<String>> {
+        let c = self.r();
+        Ok(c.query_row("SELECT account_id FROM messages WHERE gmail_id = ?1", [gmail_id], |r| r.get(0)).optional()?)
+    }
+
     pub fn set_history_id(&self, account_id: &str, history_id: &str) -> Result<()> {
         self.w().execute("UPDATE accounts SET history_id = ?2 WHERE id = ?1", params![account_id, history_id])?;
         Ok(())
@@ -283,8 +288,8 @@ impl Db {
     // ---- conversations ----
     /// Conversations for the list. A conversation is visible if it has at least one message whose
     /// category is not in `hidden_categories`; last_message_at / snippet / unread_count are
-    /// computed over visible messages only. Sort: muted last; then unread>0 first; then
-    /// last_message_at desc. `query.filter` matches peer_name/peer_email (case-insensitive LIKE).
+    /// computed over visible messages only. Sort: muted last; then last_message_at desc
+    /// (read/unread does not affect the order). `query.filter` matches peer_name/peer_email (case-insensitive LIKE).
     pub fn list_conversations(&self, account_id: &str, hidden_categories: &[String], query: &ConversationQuery) -> Result<Vec<ConversationSummary>> {
         let hidden = hidden_json(hidden_categories);
         let filter = query
@@ -310,7 +315,7 @@ impl Db {
              FROM conversations c JOIN vis ON vis.conversation_id = c.id
              WHERE c.account_id = ?1
                AND (?3 IS NULL OR c.peer_name LIKE ?3 ESCAPE '\\' OR c.peer_email LIKE ?3 ESCAPE '\\')
-             ORDER BY c.is_muted ASC, (vis.unread > 0) DESC, vis.last_at DESC, c.id DESC",
+             ORDER BY c.is_muted ASC, vis.last_at DESC, c.id DESC",
         )?;
         let rows = st
             .query_map(params![account_id, hidden, filter], conv_from_row)?
@@ -610,6 +615,37 @@ impl Db {
         }
         tx.commit()?;
         Ok(found.map(|f| f.1))
+    }
+
+    pub fn unread_message_ids(&self, conversation_id: i64) -> Result<Vec<i64>> {
+        let c = self.r();
+        let mut st = c.prepare("SELECT id FROM messages WHERE conversation_id = ?1 AND is_read = 0")?;
+        let ids = st.query_map([conversation_id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+        Ok(ids)
+    }
+
+    pub fn message_ids_of_conversation(&self, conversation_id: i64) -> Result<Vec<i64>> {
+        let c = self.r();
+        let mut st = c.prepare("SELECT id FROM messages WHERE conversation_id = ?1")?;
+        let ids = st.query_map([conversation_id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+        Ok(ids)
+    }
+
+    /// Remove a conversation (and its draft) once its last message is gone. Returns true if removed.
+    pub fn delete_conversation_if_empty(&self, conversation_id: i64) -> Result<bool> {
+        let mut c = self.w();
+        let tx = c.transaction()?;
+        let empty: bool = tx.query_row(
+            "SELECT NOT EXISTS (SELECT 1 FROM messages WHERE conversation_id = ?1)",
+            [conversation_id],
+            |r| r.get(0),
+        )?;
+        if empty {
+            tx.execute("DELETE FROM drafts WHERE conversation_id = ?1", [conversation_id])?;
+            tx.execute("DELETE FROM conversations WHERE id = ?1", [conversation_id])?;
+        }
+        tx.commit()?;
+        Ok(empty)
     }
 
     /// Mark given local message ids read; returns gmail ids that were unread (for batchModify).

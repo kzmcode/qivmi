@@ -17,4 +17,6 @@ export const CheckIcon = () => (<Svg size={14}><path d="M5 12l5 5 9-10" /></Svg>
 export const ClipIcon = () => (<Svg size={16}><path d="M21 12l-9 9a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8" /></Svg>);
 export const ImageIcon = () => (<Svg size={16}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-9 9" /></Svg>);
 export const FileIcon = () => (<Svg size={16}><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" /><path d="M14 3v5h5" /></Svg>);
+export const TrashIcon = () => (<Svg size={16}><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12" /><path d="M9 7V4h6v3" /></Svg>);
+export const CheckAllIcon = () => (<Svg size={16}><path d="M2 12l5 5 9-10" /><path d="M12 16l1 1 9-10" /></Svg>);
 export const DownloadIcon = () => (<Svg size={14}><path d="M12 4v11" /><path d="M7 11l5 5 5-5" /><path d="M5 20h14" /></Svg>);

@@ -39,6 +39,45 @@ fn img_src_ok(value: &str) -> bool {
     }
 }
 
+/// Collect the contents of `<style>` blocks (ammonia drops them) as one sanitized stylesheet.
+/// The viewer's CSP still blocks every network load (`@import`, remote `url()`, fonts), so this
+/// only has to keep the CSS from breaking out of its `<style>` element or using legacy
+/// script-capable constructs.
+fn extract_styles(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let mut css = String::new();
+    let mut from = 0;
+    while let Some(p) = lower[from..].find("<style") {
+        let open = from + p;
+        let Some(gt) = lower[open..].find('>') else { break };
+        let start = open + gt + 1;
+        let end = lower[start..].find("</style").map_or(html.len(), |e| start + e);
+        css.push_str(&html[start..end]);
+        css.push('\n');
+        from = end;
+    }
+    sanitize_css(&css)
+}
+
+fn sanitize_css(css: &str) -> String {
+    // No '<' at all: it cannot close the <style> element or open a tag. No backslash escapes,
+    // which could spell the blocked keywords below.
+    let cleaned: String = css.chars().filter(|&c| c != '<' && c != '\\').collect();
+    let bad = ["expression(", "javascript:", "vbscript:", "behavior:", "-moz-binding", "@import"];
+    // Drop whole rules (text up to the next '}' or ';' at top level) containing a bad construct.
+    let mut out = String::with_capacity(cleaned.len());
+    for chunk in cleaned.split_inclusive(['}', ';']) {
+        let l = chunk.to_ascii_lowercase();
+        if !bad.iter().any(|b| l.contains(b)) {
+            out.push_str(chunk);
+        } else if chunk.ends_with('}') && !chunk.contains('{') {
+            // Dropped the last declaration of a rule: keep the rule closed.
+            out.push('}');
+        }
+    }
+    out.trim().to_string()
+}
+
 /// Sanitize untrusted email HTML with ammonia: no scripts, event handlers, forms, iframes,
 /// objects; keep inline styles and tables; links get target=_blank rel=noopener noreferrer.
 /// `cid:` image sources are kept (resolved at display time).
@@ -94,7 +133,13 @@ pub fn sanitize_html(html: &str) -> String {
             _ => Some(Cow::Borrowed(value)),
         }
     });
-    b.clean(html).to_string()
+    let body = b.clean(html).to_string();
+    let css = extract_styles(html);
+    if css.is_empty() {
+        body
+    } else {
+        format!("<style>{css}</style>{body}")
+    }
 }
 
 fn is_remote_url(v: &str) -> bool {
@@ -133,7 +178,7 @@ fn block_css_urls(css: &str) -> (String, usize) {
 /// Rewrite remote (http/https) resources in already-sanitized HTML so they don't load
 /// (img src, srcset, background, CSS url()). Returns (html, blocked_count).
 ///
-/// Blocked attributes are renamed to `data-quiv-blocked-<name>` (e.g. `data-quiv-blocked-src`)
+/// Blocked attributes are renamed to `data-qivmi-blocked-<name>` (e.g. `data-qivmi-blocked-src`)
 /// so the frontend can restore them when the user allows remote images.
 pub fn block_remote_resources(html: &str) -> (String, usize) {
     let mut out = String::with_capacity(html.len() + 64);
@@ -208,11 +253,11 @@ pub fn block_remote_resources(html: &str) -> (String, usize) {
             match (lname.as_str(), value) {
                 ("src" | "background", Some(v)) if is_remote_url(&decode_attr(v)) => {
                     count += 1;
-                    out.push_str(&format!("data-quiv-blocked-{lname}={quote}{v}{quote}"));
+                    out.push_str(&format!("data-qivmi-blocked-{lname}={quote}{v}{quote}"));
                 }
                 ("srcset", Some(v)) if v.to_ascii_lowercase().contains("http") || v.contains("//") => {
                     count += 1;
-                    out.push_str(&format!("data-quiv-blocked-srcset={quote}{v}{quote}"));
+                    out.push_str(&format!("data-qivmi-blocked-srcset={quote}{v}{quote}"));
                 }
                 ("style", Some(v)) => {
                     let (nv, n) = block_css_urls(v);
@@ -280,13 +325,31 @@ mod tests {
         let h = r#"<div style="background:url('https://e.com/b.png');color:red"><img src="https://e.com/a.png" srcset="https://e.com/a2.png 2x" alt="x"><img src="cid:1"><table background="http://e.com/t.png"></table><a href="https://e.com">l</a></div>"#;
         let (o, n) = block_remote_resources(h);
         assert_eq!(n, 4, "{o}");
-        assert!(o.contains("data-quiv-blocked-src=\"https://e.com/a.png\""));
-        assert!(o.contains("data-quiv-blocked-srcset"));
-        assert!(o.contains("data-quiv-blocked-background"));
+        assert!(o.contains("data-qivmi-blocked-src=\"https://e.com/a.png\""));
+        assert!(o.contains("data-qivmi-blocked-srcset"));
+        assert!(o.contains("data-qivmi-blocked-background"));
         assert!(o.contains("url();color:red"));
         assert!(o.contains(r#"src="cid:1""#));
         assert!(o.contains(r#"href="https://e.com""#));
         assert!(!o.contains(" src=\"https"));
+    }
+
+    #[test]
+    fn keeps_sanitized_style_blocks() {
+        let s = sanitize_html(
+            "<style>.btn{color:red} @import url(https://e.com/x.css); p{margin:0}</style><style>td{x:expression(alert(1))}</style><p class=btn>a</p>",
+        );
+        assert!(s.starts_with("<style>"), "{s}");
+        assert!(s.contains(".btn{color:red}"));
+        assert!(!s.contains("@import"));
+        assert!(!s.contains("expression"));
+        let s = sanitize_html("<style>td{a:1;b:expression(x)} p{c:2}</style>x");
+        assert!(s.contains("td{a:1;} p{c:2}"), "{s}");
+        // A stylesheet cannot close its own element.
+        let s = sanitize_html("<style>p{}</style><script>alert(1)</script></style><p>x</p>");
+        assert!(!s.contains("<script"), "{s}");
+        let s = sanitize_html("<style>a{content:\"</style><script>alert(1)</script>\"}</style>");
+        assert!(!s.contains("<script"), "{s}");
     }
 
     #[test]

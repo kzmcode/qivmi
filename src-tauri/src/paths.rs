@@ -11,21 +11,21 @@ pub fn restrict_file(path: &std::path::Path) -> std::io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
 }
 
-/// ~/Library/Application Support/quiv
+/// ~/Library/Application Support/qivmi
 pub fn data_dir() -> PathBuf {
-    dirs::data_dir().expect("no data dir").join("quiv")
+    dirs::data_dir().expect("no data dir").join("qivmi")
 }
 
 pub fn db_path() -> PathBuf {
-    data_dir().join("quiv.db")
+    data_dir().join("qivmi.db")
 }
 
-/// ~/Library/Logs/quiv
+/// ~/Library/Logs/qivmi
 pub fn log_dir() -> PathBuf {
-    dirs::home_dir().expect("no home dir").join("Library/Logs/quiv")
+    dirs::home_dir().expect("no home dir").join("Library/Logs/qivmi")
 }
 
 /// Temp dir for opened attachments (deleted on exit).
 pub fn temp_attachment_dir() -> PathBuf {
-    std::env::temp_dir().join("quiv-attachments")
+    std::env::temp_dir().join("qivmi-attachments")
 }

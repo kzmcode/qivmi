@@ -57,6 +57,7 @@ function AttachmentChip({ a }: { a: AttachmentInfo }) {
       className="flex max-w-full items-center rounded-lg border border-separator bg-bg-chat text-[13px] text-text"
       onContextMenu={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         void saveAs();
       }}
     >
@@ -87,13 +88,15 @@ export interface BubbleProps {
   /** Fade-in for messages appended after the initial load. */
   fresh: boolean;
   conversationId: number;
+  /** Right-click on the message (delete etc.). */
+  onMenu: (e: React.MouseEvent, m: MessageView) => void;
 }
 
 function sameSender(a: MessageView | null, b: MessageView) {
   return !!a && a.isOutgoing === b.isOutgoing && (a.isOutgoing || a.fromEmail === b.fromEmail);
 }
 
-export const MessageBubble = memo(function MessageBubble({ m, prev, next, peerName, peerEmail, highlight, fresh, conversationId }: BubbleProps) {
+export const MessageBubble = memo(function MessageBubble({ m, prev, next, peerName, peerEmail, highlight, fresh, conversationId, onMenu }: BubbleProps) {
   const [showQuote, setShowQuote] = useState(false);
   const [showHtml, setShowHtml] = useState(false);
   const out = m.isOutgoing;
@@ -126,6 +129,10 @@ export const MessageBubble = memo(function MessageBubble({ m, prev, next, peerNa
       <div
         className={`flex items-end gap-2 px-4 ${out ? "flex-row-reverse" : ""} ${fresh ? "anim-bubble-in" : ""}`}
         style={{ paddingTop: attachPrev && !showSubject && !newDay ? 4 : 12 }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onMenu(e, m);
+        }}
       >
         {!out && (
           <div className="w-7 shrink-0">

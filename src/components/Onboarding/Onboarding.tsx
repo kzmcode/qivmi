@@ -7,6 +7,9 @@ import { useFileDrop } from "../Composer/useFileDrop";
 
 export interface OnboardingProps { status: SetupStatus; onDone: () => void }
 
+// Qivmi's GitHub Pages site (homepage + privacy policy), required to publish the consent screen.
+const PAGES_URL = "https://OWNER.github.io/qivmi";
+const PAGES_DOMAIN = "OWNER.github.io";
 const CONSOLE = "https://console.cloud.google.com";
 const STEP_TITLES = [
   "はじめに",
@@ -148,7 +151,7 @@ export function Onboarding({ status, onDone }: OnboardingProps) {
       body = (
         <>
           <p>
-            quiv は Gmail をチャット形式で読める軽量ビューアーです。Google へのログインには OAuth クライアントが必要で、
+            Qivmi は Gmail をチャット形式で読める軽量ビューアーです。Google へのログインには OAuth クライアントが必要で、
             <b>利用者ひとりひとりが自分の無料 Google Cloud プロジェクトで作成</b>します（BYO クライアント方式）。
           </p>
           <ul className="mt-3 list-disc space-y-1 pl-5 text-text-sub">
@@ -157,9 +160,9 @@ export function Onboarding({ status, onDone }: OnboardingProps) {
             <li>所要時間の目安は 5〜10 分です。</li>
           </ul>
           <p className="mt-4 text-[13px] text-text-sub">
-            ターミナルが得意な方は <Kbd>quiv setup</Kbd> コマンドでも同じ設定ができます。
+            ターミナルが得意な方は <Kbd>qivmi setup</Kbd> コマンドでも同じ設定ができます。
             {status.gcloudAvailable && (
-              <> <Kbd>gcloud</Kbd> が見つかったので、<Kbd>quiv setup</Kbd> ならプロジェクト作成（手順 2）と Gmail API 有効化（手順 3）を自動で実行できます。</>
+              <> <Kbd>gcloud</Kbd> が見つかったので、<Kbd>qivmi setup</Kbd> ならプロジェクト作成（手順 2）と Gmail API 有効化（手順 3）を自動で実行できます。</>
             )}
           </p>
         </>
@@ -168,14 +171,14 @@ export function Onboarding({ status, onDone }: OnboardingProps) {
     case 1:
       body = (
         <>
-          <p>Google Cloud Console で新しいプロジェクトを作成します。名前は自由です（例: quiv-あなたの名前）。</p>
+          <p>Google Cloud Console で新しいプロジェクトを作成します。名前は自由です（例: qivmi-あなたの名前）。</p>
           <div className="mt-4">{consoleBtn("Console を開く", `${CONSOLE}/projectcreate`)}</div>
           <label className="mt-5 block text-[13px]">
             <span className="text-text-sub">プロジェクト ID（任意。次以降のリンクでこのプロジェクトを自動選択します）</span>
             <input
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
-              placeholder="quiv-123456"
+              placeholder="qivmi-123456"
               className="mt-1 w-full rounded-lg border border-separator bg-transparent px-3 py-2 outline-none focus:border-accent"
             />
           </label>
@@ -195,11 +198,15 @@ export function Onboarding({ status, onDone }: OnboardingProps) {
         <>
           <p>「Google Auth Platform」で同意画面を設定します。次の値を入力してください。</p>
           <div className="mt-3 rounded-xl border border-separator px-4">
-            <Row k="アプリ名" v={<Kbd>quiv</Kbd>} />
+            <Row k="アプリ名" v={<Kbd>Qivmi</Kbd>} />
             <Row k="ユーザーの種類" v="外部" />
             <Row k="サポートメール" v="自分の Gmail アドレス" />
             <Row k="デベロッパーの連絡先" v="自分の Gmail アドレス" />
+            <Row k="アプリのホームページ" v={<Kbd>{`${PAGES_URL}/`}</Kbd>} />
+            <Row k="プライバシー ポリシー" v={<Kbd>{`${PAGES_URL}/privacy`}</Kbd>} />
+            <Row k="承認済みドメイン" v={<Kbd>{PAGES_DOMAIN}</Kbd>} />
           </div>
+          <p className="mt-2 text-[13px] text-text-sub">ホームページとプライバシー ポリシーがないと「本番環境」に公開できません。ロゴは設定しないでください（Google の確認が必要になります）。</p>
           <div className="mt-3 flex flex-wrap gap-2">{consoleBtn("同意画面を開く", withProject(`${CONSOLE}/auth/branding`))}</div>
           <p className="mt-5">続けて「データアクセス」でスコープを追加します。</p>
           <div className="mt-3 rounded-xl border border-separator px-4">
@@ -226,7 +233,7 @@ export function Onboarding({ status, onDone }: OnboardingProps) {
             <div className="mb-1 font-semibold">初回ログイン時に出る警告について</div>
             <p>
               「Google はこのアプリを確認していません」と表示されます。自分で作ったプロジェクトなので問題ありません。
-              「<b>詳細</b>」→「<b>quiv（安全ではないページ）に移動</b>」を選んで進んでください。
+              「<b>詳細</b>」→「<b>Qivmi（安全ではないページ）に移動</b>」を選んで進んでください。
             </p>
           </div>
         </>
@@ -238,7 +245,7 @@ export function Onboarding({ status, onDone }: OnboardingProps) {
           <p>OAuth クライアント ID を作成し、JSON をダウンロードします。</p>
           <ol className="mt-3 list-decimal space-y-1 pl-5">
             <li>アプリケーションの種類で「<b>デスクトップ アプリ</b>」を選ぶ</li>
-            <li>名前は任意（例: quiv）で「作成」</li>
+            <li>名前は任意（例: qivmi）で「作成」</li>
             <li>表示されたダイアログの「<b>JSON をダウンロード</b>」を押す</li>
           </ol>
           <div className="mt-4">{consoleBtn("Console を開く", withProject(`${CONSOLE}/auth/clients/create`))}</div>

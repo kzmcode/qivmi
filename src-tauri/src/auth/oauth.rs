@@ -76,12 +76,12 @@ pub fn parse_redirect_request(request: &str) -> Option<RedirectParams> {
 
 fn html_page(ok: bool) -> String {
     let msg = if ok {
-        "quiv: ログインが完了しました。このウィンドウを閉じてアプリに戻ってください。"
+        "Qivmi: ログインが完了しました。このウィンドウを閉じてアプリに戻ってください。"
     } else {
-        "quiv: ログインに失敗しました。このウィンドウを閉じてアプリからやり直してください。"
+        "Qivmi: ログインに失敗しました。このウィンドウを閉じてアプリからやり直してください。"
     };
     let body = format!(
-        "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><title>quiv</title></head>\
+        "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><title>Qivmi</title></head>\
          <body style=\"font-family:-apple-system,sans-serif;text-align:center;margin-top:20vh\"><p>{msg}</p></body></html>"
     );
     format!(

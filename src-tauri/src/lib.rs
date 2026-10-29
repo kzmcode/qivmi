@@ -41,6 +41,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::fetch_older_messages,
             commands::get_message_html,
             commands::mark_read,
+            commands::mark_conversation_read,
+            commands::trash_messages,
+            commands::trash_conversation,
             commands::set_muted,
             commands::set_allow_remote_images,
             commands::open_attachment,
@@ -83,7 +86,7 @@ pub fn export_bindings(path: &str) {
 
 pub fn http_client() -> reqwest::Client {
     reqwest::Client::builder()
-        .user_agent(concat!("quiv/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("qivmi/", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(60))
         .build()
         .expect("http client")
@@ -161,7 +164,7 @@ pub fn run() {
             tauri_plugin_log::Builder::new()
                 .target(tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
                     path: paths::log_dir(),
-                    file_name: Some("quiv".into()),
+                    file_name: Some("qivmi".into()),
                 }))
                 .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(7))
                 .max_file_size(5_000_000)
@@ -209,7 +212,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building quiv")
+        .expect("error while building qivmi")
         .run(|_app, event| {
             if let tauri::RunEvent::Exit = event {
                 let _ = std::fs::remove_dir_all(paths::temp_attachment_dir());

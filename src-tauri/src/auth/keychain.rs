@@ -58,7 +58,7 @@ pub fn delete_refresh_token(account_id: &str) -> Result<()> {
     delete(&refresh_key(account_id))
 }
 
-/// Delete every quiv credential, including tokens orphaned by a local DB reset.
+/// Delete every Qivmi credential, including tokens orphaned by a local DB reset.
 #[cfg(target_os = "macos")]
 pub fn delete_all() -> Result<()> {
     delete_service(KEYCHAIN_SERVICE)
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn deletes_orphaned_tokens_without_db_and_preserves_other_services() {
-        let dir = std::env::temp_dir().join(format!("quiv-keychain-test-{:032x}", rand::random::<u128>()));
+        let dir = std::env::temp_dir().join(format!("qivmi-keychain-test-{:032x}", rand::random::<u128>()));
         crate::paths::ensure_private_dir(&dir).unwrap();
         let _cleanup = TemporaryKeychain(dir.clone());
         let keychain = CreateOptions::new().password("test-only").prompt_user(false).create(dir.join("test.keychain")).unwrap();

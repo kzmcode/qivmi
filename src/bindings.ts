@@ -172,6 +172,39 @@ async markRead(messageIds: number[]) : Promise<Result<null, CmdError>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Mark all unread messages of the conversation read (locally and in Gmail).
+ */
+async markConversationRead(conversationId: number) : Promise<Result<null, CmdError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("mark_conversation_read", { conversationId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Move messages to the Gmail trash and remove them locally.
+ */
+async trashMessages(messageIds: number[]) : Promise<Result<null, CmdError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("trash_messages", { messageIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Move every (locally synced) message of the conversation to the Gmail trash.
+ */
+async trashConversation(conversationId: number) : Promise<Result<null, CmdError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("trash_conversation", { conversationId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async setMuted(conversationId: number, muted: boolean) : Promise<Result<null, CmdError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("set_muted", { conversationId, muted }) };

@@ -576,7 +576,7 @@ export default function Editor({ mode, accountId, conversationId, onClose }: Edi
         {errEl}
         {linkRow}
         <div
-          className={`quiv-editor flex items-end gap-2 rounded-2xl border bg-bg-chat px-3 py-2 ${
+          className={`qivmi-editor flex items-end gap-2 rounded-2xl border bg-bg-chat px-3 py-2 ${
             dragOver ? "border-accent ring-2 ring-accent/40" : "border-separator"
           }`}
         >
@@ -628,7 +628,7 @@ export default function Editor({ mode, accountId, conversationId, onClose }: Edi
             </label>
           ))}
         </div>
-        <div className="quiv-editor min-h-[200px] flex-1 cursor-text overflow-y-auto px-4 py-3" onClick={() => editor?.commands.focus()}>
+        <div className="qivmi-editor min-h-[200px] flex-1 cursor-text overflow-y-auto px-4 py-3" onClick={() => editor?.commands.focus()}>
           <EditorContent editor={editor} />
         </div>
         <div className="px-4 pt-1">
