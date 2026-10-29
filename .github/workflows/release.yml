@@ -40,10 +40,15 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "$url $sha"
 
+      - name: Checkout source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: src
+
       - name: Checkout tap
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: ${{ github.repository_owner }}/homebrew-qivmi
+          repository: ${{ github.repository_owner }}/homebrew-tap
           token: ${{ secrets.TAP_GITHUB_TOKEN }}
           path: tap
 
@@ -53,6 +58,9 @@ jobs:
           URL: ${{ steps.tarball.outputs.url }}
           SHA: ${{ steps.tarball.outputs.sha }}
         run: |
+          # The formula template in this repo is the source of truth; the tap copy is generated.
+          mkdir -p Formula
+          cp ../src/packaging/homebrew/Formula/qivmi.rb Formula/qivmi.rb
           sed -i -E "s|^  url \".*\"|  url \"${URL}\"|" Formula/qivmi.rb
           sed -i -E "s|^  sha256 \".*\"|  sha256 \"${SHA}\"|" Formula/qivmi.rb
           git diff
@@ -76,10 +84,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Tap
-        run: brew tap ${{ github.repository_owner }}/qivmi
+        run: brew tap ${{ github.repository_owner }}/tap
       - name: Audit
-        run: brew audit --strict --online ${{ github.repository_owner }}/qivmi/qivmi
+        run: brew audit --strict --online ${{ github.repository_owner }}/tap/qivmi
       - name: Install from source
-        run: brew install --build-from-source ${{ github.repository_owner }}/qivmi/qivmi
+        run: brew install --build-from-source ${{ github.repository_owner }}/tap/qivmi
       - name: Test
-        run: brew test ${{ github.repository_owner }}/qivmi/qivmi
+        run: brew test ${{ github.repository_owner }}/tap/qivmi

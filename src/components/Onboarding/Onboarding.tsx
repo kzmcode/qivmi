@@ -8,8 +8,8 @@ import { useFileDrop } from "../Composer/useFileDrop";
 export interface OnboardingProps { status: SetupStatus; onDone: () => void }
 
 // Qivmi's GitHub Pages site (homepage + privacy policy), required to publish the consent screen.
-const PAGES_URL = "https://OWNER.github.io/qivmi";
-const PAGES_DOMAIN = "OWNER.github.io";
+const PAGES_URL = "https://kzmcode.github.io/qivmi";
+const PAGES_DOMAIN = "kzmcode.github.io";
 const CONSOLE = "https://console.cloud.google.com";
 const STEP_TITLES = [
   "はじめに",

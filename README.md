@@ -19,7 +19,7 @@ Gmail のメールを **相手ごと** にまとめ、チャット形式（吹�
 Homebrew の自作 tap から、お使いの Mac でソースからビルドします（初回 5〜15 分、ビルド中は 2〜3GB ほどのディスクを使います）。事前に Xcode Command Line Tools（`xcode-select --install`）が必要です。
 
 ```sh
-brew tap OWNER/qivmi
+brew tap kzmcode/tap
 brew install qivmi        # ソースからビルド
 qivmi install-app         # ~/Applications/Qivmi.app に配置
 qivmi setup               # GCP 設定と Gmail ログイン
@@ -36,7 +36,7 @@ Qivmi は、各利用者が自分の GCP プロジェクトに OAuth クライ�
 3. 「Google Auth Platform」で同意画面を設定
    - 対象: **外部**
    - アプリ名: `Qivmi`（任意）、サポートメール: 自分のアドレス
-   - ブランディングの「アプリのホームページ」: `https://OWNER.github.io/qivmi/`、「アプリのプライバシー ポリシーへのリンク」: `https://OWNER.github.io/qivmi/privacy`、「承認済みドメイン」: `OWNER.github.io`（本番環境への公開に必須。Qivmi 公式のページをそのまま入力してかまいません）
+   - ブランディングの「アプリのホームページ」: `https://kzmcode.github.io/qivmi/`、「アプリのプライバシー ポリシーへのリンク」: `https://kzmcode.github.io/qivmi/privacy`、「承認済みドメイン」: `kzmcode.github.io`（本番環境への公開に必須。Qivmi 公式のページをそのまま入力してかまいません）
    - アプリのロゴは設定しない（ロゴを設定すると Google の確認が必要になります）
    - スコープ: `gmail.modify`、`openid`、`email`
 4. **公開ステータスを「本番環境」に変更**（「アプリを公開」を押す。審査申請は不要）
@@ -86,7 +86,7 @@ npm run build          # フロントエンドのビルド
 cd src-tauri && cargo test
 ```
 
-仕様は [requirements.md](requirements.md) を参照してください。Homebrew tap のテンプレートは [packaging/homebrew-qivmi](packaging/homebrew-qivmi/README.md) にあります。
+仕様は [requirements.md](requirements.md) を参照してください。Homebrew tap のテンプレートは [packaging/homebrew](packaging/homebrew/README.md) にあります。
 
 ## プライバシー
 

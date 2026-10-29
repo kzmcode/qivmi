@@ -418,12 +418,12 @@ Gmail 新着 → Gmail watch() → Pub/Sub Topic → Subscription
 |------|------|
 #### 5.6.1 配布方式の概要
 
-自作の Homebrew tap（GitHub リポジトリ `homebrew-qivmi`）で formula を公開し、**利用者の Mac でソースからビルド** する。ビルド済みバイナリ（bottle・DMG）は配布しない。
+自作の Homebrew tap（既存の GitHub リポジトリ `kzmcode/homebrew-tap`、`brew tap kzmcode/tap`）で formula を公開し、**利用者の Mac でソースからビルド** する。ビルド済みバイナリ（bottle・DMG）は配布しない。
 
 | 項目 | 内容 |
 |------|------|
 | ソース公開 | GitHub の `qivmi` リポジトリ。リリースごとにタグを打ち、ソースの tarball を formula から参照 |
-| tap | `homebrew-qivmi` リポジトリの `Formula/qivmi.rb` |
+| tap | `kzmcode/homebrew-tap` リポジトリの `Formula/qivmi.rb` |
 | ビルド依存 | `depends_on "rust" => :build`、`depends_on "node" => :build`、Xcode Command Line Tools |
 | ビルド内容 | `npm ci` → `tauri build --bundles app`（利用者の Mac の CPU 向けにネイティブビルド。Apple Silicon / Intel 両対応） |
 | インストール先 | `$(brew --prefix)/opt/qivmi/Qivmi.app`。CLI として `qivmi` コマンドを `bin` にリンク |
@@ -453,7 +453,7 @@ qivmi setup                     # GCP 設定と Gmail ログイン（2.8 参照�
 
 #### 5.6.4 リリース作業（開発者側）
 
-- GitHub Actions（公開リポジトリは無料）でタグ push 時にビルド検証を行い、tarball の SHA-256 を計算して `homebrew-qivmi` の formula を自動更新する
+- GitHub Actions（公開リポジトリは無料）でタグ push 時にビルド検証を行い、tarball の SHA-256 を計算して `kzmcode/homebrew-tap` の formula を自動更新する
 - `brew audit --strict` と `brew test` で formula を検証。`test do` ブロックでは `qivmi --version` の実行を確認する
 
 #### 5.6.5 将来の選択肢
@@ -498,7 +498,7 @@ qivmi/
 ├── package.json
 └── README.md                 # インストール手順・GCP 設定手順
 
-homebrew-qivmi/                # 別リポジトリ（tap）
+homebrew-tap/                  # 別リポジトリ（既存の tap）
 └── Formula/
     └── qivmi.rb
 ```

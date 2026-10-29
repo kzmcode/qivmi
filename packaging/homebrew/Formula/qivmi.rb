@@ -1,15 +1,14 @@
 class Qivmi < Formula
   desc "Gmail chat viewer for macOS (Tauri)"
-  homepage "https://github.com/OWNER/qivmi"
-  url "https://github.com/OWNER/qivmi/archive/refs/tags/v0.1.0.tar.gz"
-  sha256 "PLACEHOLDER"
+  homepage "https://github.com/kzmcode/qivmi"
+  url "https://github.com/kzmcode/qivmi/archive/refs/tags/v0.1.0.tar.gz"
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
 
   # Build dependencies. Xcode Command Line Tools are also required
   # (`xcode-select --install`).
   depends_on "node" => :build
   depends_on "rust" => :build
-  depends_on :macos
   depends_on macos: :ventura
 
   def install

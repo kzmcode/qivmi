@@ -13,8 +13,8 @@ use crate::gmail::GmailClient;
 use crate::paths;
 
 /// Qivmi's GitHub Pages site (homepage + privacy policy), required to publish the consent screen.
-const PAGES_URL: &str = "https://OWNER.github.io/qivmi";
-const PAGES_DOMAIN: &str = "OWNER.github.io";
+const PAGES_URL: &str = "https://kzmcode.github.io/qivmi";
+const PAGES_DOMAIN: &str = "kzmcode.github.io";
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct SetupState {

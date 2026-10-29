@@ -11,12 +11,12 @@ Qivmi のコード実装は完了していますが、以下は人手（GitHub /
 | # | 作業 | 詳細 |
 |---|------|------|
 | 1-1 | GitHub に公開リポジトリ `qivmi` を作成し、このディレクトリを push | `git remote add origin git@github.com:<あなた>/qivmi.git && git push -u origin main` |
-| 1-2 | GitHub に別リポジトリ `homebrew-qivmi`（tap）を作成 | 公開リポジトリにする。名前は必ず `homebrew-qivmi` |
-| 1-3 | `OWNER` プレースホルダーを GitHub ユーザー名に置換 | 対象：`README.md`、`docs/manual-steps.md`、`packaging/homebrew-qivmi/Formula/qivmi.rb`、`packaging/homebrew-qivmi/README.md`、`src-tauri/src/cli/setup.rs` と `src/components/Onboarding/Onboarding.tsx`（`PAGES_URL` / `PAGES_DOMAIN`）。`grep -rn OWNER --exclude-dir=node_modules --exclude-dir=target .` で漏れを確認 |
-| 1-4 | formula を tap にコピー | `packaging/homebrew-qivmi/Formula/qivmi.rb` → `homebrew-qivmi` の `Formula/qivmi.rb`。tap の README には `packaging/homebrew-qivmi/README.md` を使う |
-| 1-5 | `qivmi` リポジトリに Secret `TAP_GITHUB_TOKEN` を登録 | Settings → Secrets and variables → Actions。`homebrew-qivmi` に対する **Contents: Read and write** 権限を持つ fine-grained PAT |
-| 1-6 | 最初のリリースタグを push | `git tag v0.1.0 && git push origin v0.1.0`。`release.yml` がビルド検証 → tarball の SHA-256 計算 → tap の `url` / `sha256`（初期値 `PLACEHOLDER`）を自動更新 |
-| 1-7 | GitHub Pages を有効化 | `qivmi` リポジトリの Settings → Pages → Source: Deploy from a branch、Branch: `main` / `/docs`。`https://OWNER.github.io/qivmi/` と `/privacy` が開けることを確認。Google の同意画面を本番環境に公開するには、ホームページとプライバシーポリシーの URL が必須（`docs/index.md`、`docs/privacy.md`） |
+| 1-2 | tap リポジトリ | 既存の公開リポジトリ [`kzmcode/homebrew-tap`](https://github.com/kzmcode/homebrew-tap) を使う（新規作成は不要）。利用者は `brew tap kzmcode/tap` で追加する |
+| 1-3 | ~~`OWNER` プレースホルダーの置換~~ | 済（`kzmcode` に置換） |
+| 1-4 | formula を tap に置く | 手作業は不要。リリース時に `release.yml` が `packaging/homebrew/Formula/qivmi.rb` を tap の `Formula/qivmi.rb` にコピーし、`url` / `sha256` を埋めて push する。初回リリース後、tap の `README.md` の「収録アプリ」表に Qivmi を追記する |
+| 1-5 | `qivmi` リポジトリに Secret `TAP_GITHUB_TOKEN` を登録 | Settings → Secrets and variables → Actions。`kzmcode/homebrew-tap` に対する **Contents: Read and write** 権限を持つ fine-grained PAT |
+| 1-6 | 最初のリリースタグを push | `git tag v0.1.0 && git push origin v0.1.0`。`release.yml` がビルド検証 → tarball の SHA-256 計算 → tap の `Formula/qivmi.rb` を自動で追加・更新 |
+| 1-7 | GitHub Pages を有効化 | `qivmi` リポジトリの Settings → Pages → Source: Deploy from a branch、Branch: `main` / `/docs`。`https://kzmcode.github.io/qivmi/` と `/privacy` が開けることを確認。Google の同意画面を本番環境に公開するには、ホームページとプライバシーポリシーの URL が必須（`docs/index.md`、`docs/privacy.md`） |
 | 1-8 | `verify-formula` ジョブの結果を確認 | `brew audit --strict --online` の指摘（desc の文言など）が出たら formula を修正 |
 
 ### バージョンを上げるとき
@@ -32,7 +32,7 @@ Qivmi のコード実装は完了していますが、以下は人手（GitHub /
 1. プロジェクトを作成（`gcloud` がログイン済みなら `qivmi setup` が自動作成）
 2. Gmail API を有効化（同上）
 3. Google Auth Platform で同意画面を設定：対象 **外部**、アプリ名 `Qivmi`、スコープ `gmail.modify` / `openid` / `email`
-   - ブランディングに **ホームページ URL `https://OWNER.github.io/qivmi/`、プライバシーポリシー URL `https://OWNER.github.io/qivmi/privacy`、承認済みドメイン `OWNER.github.io`** を入力する。2026 年 10 月時点で、これがないと「アプリを公開」が押せない（ツールチップ：「有効なアプリ名、サポートメール アドレス、ホームページ URL、プライバシー ポリシー URL が必要です」）。ロゴは設定しない
+   - ブランディングに **ホームページ URL `https://kzmcode.github.io/qivmi/`、プライバシーポリシー URL `https://kzmcode.github.io/qivmi/privacy`、承認済みドメイン `kzmcode.github.io`** を入力する。2026 年 10 月時点で、これがないと「アプリを公開」が押せない（ツールチップ：「有効なアプリ名、サポートメール アドレス、ホームページ URL、プライバシー ポリシー URL が必要です」）。ロゴは設定しない
    - GitHub Pages を有効にする前でも、URL を入力すれば公開ボタンは押せる見込み
 4. **公開ステータスを「本番環境」にする（必須）**。「テスト」のままだとリフレッシュトークンが 7 日で失効し、毎週再ログインが必要になる。審査申請は不要
 5. OAuth クライアント ID を種類「**デスクトップアプリ**」で作成し、JSON をダウンロード
