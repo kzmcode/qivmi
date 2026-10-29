@@ -45,6 +45,26 @@
 - RustSec の情報警告は `paste`（保守停止）、`proc-macro-error`（保守停止）、`glib`（unsound）の 3 件。後者 2 件は macOS の依存ツリーに含まれない。`paste` は specta 経由で使用され、確認した最新の specta rc.25 にも残っているため、単純なバージョン更新では解消しない。[paste の通知](https://rustsec.org/advisories/RUSTSEC-2024-0436.html)
 - 消去対象は現在の DB・WAL・FTS。Time Machine や APFS のスナップショット、SSD 上の過去の物理領域の消去は保証しない。初回移行とアカウント削除時は DB 全体の VACUUM が必要なため、大きな DB では時間と空き容量が必要。
 
+## 追加レビュー：依存関係と HTTP2Shell（2026-10-29）
+
+HTTP2Shell（CVE-2026-111497）は、Google の Brotli（C 実装）1.0.3〜1.2.0 の展開処理にあるメモリ破壊の脆弱性。細工した圧縮データで任意コード実行に至りうる。Node.js・Python・Bun・.NET・Envoy など、Brotli を同梱する多くの環境が影響を受ける。
+
+| 対象 | 影響 | 対応 |
+|------|------|------|
+| アプリ本体（Rust） | 影響なし。Google の C 実装は含まれない。`brotli` クレート（純 Rust 実装）は、Tauri がビルド時に自前のフロントエンド資産を圧縮・展開するためだけに使う。外部から受け取るデータは展開しない。HTTP クライアント（reqwest）は brotli 機能を無効にしている | `brotli` 9.1.1 / `brotli-decompressor` 6.2.0 に更新 |
+| WebView（WKWebView） | macOS 標準の WebKit を使う。アプリ側で Brotli を同梱していない | macOS を最新に保つ |
+| ビルド時の Node.js | 影響あり（Node.js 22.23.4 / 24.22.1 / 26.12.1 未満）。開発サーバー（Vite）とビルドでのみ使い、配布物には含まれない | CI と release に `check-latest: true` を追加。`package.json` の `engines` で 22.23.4 以上を指定。手元の Node.js は 22.23.4（修正版）を確認 |
+| Homebrew の `brotli` | 開発機の Homebrew `brotli` 1.2.0 は影響範囲（curl・ffmpeg などの依存）。Qivmi は使わない | `brew upgrade brotli`（1.2.1）を推奨 |
+
+同時に `cargo audit` で見つかった脆弱性 11 件も、依存関係の更新で解消した（`cargo audit` の脆弱性 0 件、`npm audit` 0 件）。
+
+- `ammonia` 4.2.4：CSS の `url()` を大文字小文字を区別せずに判定する（RUSTSEC-2026-0373）。HTML 表示では CSP でも外部読み込みを遮断している
+- `rustls` 0.23.46 / `rustls-webpki` 0.103.16 / `webpki-roots` 1.0.11：TLS の鍵交換の格下げ、Brotli 証明書展開時の大量確保、失効中間証明書の受理など（RUSTSEC-2026-0346〜0349、0381、0382）
+- `zstd` 0.14 系（`zstd-safe` 8.2 以降、`zstd-sys` 2.1.2）：ストリーム再利用時のデータ混入など（RUSTSEC-2026-0391、0398、0403、0410）
+- 残る RustSec の情報警告は、保守停止（`paste`、`proc-macro-error`、`zbus_names`、`zvariant`）と unsound（`glib`、`tokio` の `AsyncFd`）。`glib`・`zbus` 系は Linux 向けの依存で macOS のビルドには含まれない。Qivmi は `AsyncFd` を使っていない
+
+参考：[CVE-2026-111497 の解説（Upwind）](https://www.upwind.io/feed/http2shell-cve-2026-111497-one-brotli-bug-rce-across-the-http-stack)、[影響を受ける環境と修正版（Brandefense）](https://brandefense.io/blog/http2shell-brotli-cve-2026-111497/)
+
 ## 実機で確認すべき項目
 
 - [ ] HTML メール内のリンクをクリックすると既定のブラウザで開き、アプリ内では遷移しないこと

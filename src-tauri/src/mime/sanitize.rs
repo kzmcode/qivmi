@@ -82,9 +82,9 @@ fn sanitize_css(css: &str) -> String {
 /// objects; keep inline styles and tables; links get target=_blank rel=noopener noreferrer.
 /// `cid:` image sources are kept (resolved at display time).
 ///
-/// Notes: `<style>` blocks are dropped (ammonia removes their content); inline `style`
-/// attributes containing `expression(`, `javascript:`, `@import`, `behavior:`, backslash escapes
-/// or comments are removed entirely.
+/// Notes: `<style>` blocks are kept after `sanitize_css`; inline `style` attributes containing
+/// `expression(`, `javascript:`, `@import`, `behavior:`, backslash escapes or comments are removed
+/// entirely. External loads from CSS (`url(...)`) are blocked by the iframe CSP, not here.
 pub fn sanitize_html(html: &str) -> String {
     let mut b = ammonia::Builder::default();
     b.add_tags(["font", "big", "center", "caption", "colgroup", "col", "tfoot"]);

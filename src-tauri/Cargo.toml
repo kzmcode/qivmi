@@ -35,7 +35,7 @@ keyring = { version = "3", features = ["apple-native"] }
 mail-parser = { version = "0.11", features = ["full_encoding"] }
 mail-builder = "0.4"
 ammonia = "4"
-zstd = "0.13"
+zstd = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"

@@ -10,7 +10,7 @@ Qivmi のコード実装は完了していますが、以下は人手（GitHub /
 
 | # | 作業 | 詳細 |
 |---|------|------|
-| 1-1 | GitHub に公開リポジトリ `qivmi` を作成し、このディレクトリを push | `git remote add origin git@github.com:<あなた>/qivmi.git && git push -u origin main` |
+| 1-1 | GitHub に公開リポジトリ `kzmcode/qivmi` を作成し、このディレクトリを push | `gh repo create kzmcode/qivmi --public --source . --push` |
 | 1-2 | tap リポジトリ | 既存の公開リポジトリ [`kzmcode/homebrew-tap`](https://github.com/kzmcode/homebrew-tap) を使う（新規作成は不要）。利用者は `brew tap kzmcode/tap` で追加する |
 | 1-3 | ~~`OWNER` プレースホルダーの置換~~ | 済（`kzmcode` に置換） |
 | 1-4 | formula を tap に置く | 手作業は不要。リリース時に `release.yml` が `packaging/homebrew/Formula/qivmi.rb` を tap の `Formula/qivmi.rb` にコピーし、`url` / `sha256` を埋めて push する。初回リリース後、tap の `README.md` の「収録アプリ」表に Qivmi を追記する |
@@ -52,7 +52,7 @@ Qivmi のコード実装は完了していますが、以下は人手（GitHub /
 
 ## 3. 実機での動作確認（未実施）
 
-開発環境では単体テスト（Rust 82 件）、型チェック、`tauri build --bundles app` までを確認済みです。Google の実 API と macOS の GUI が必要な以下の項目は、まだ一度も実行していません。実際の Gmail アカウントで確認してください。
+開発環境では単体テスト（Rust 94 件）、型チェック、`tauri build --bundles app` までを確認済みです。Google の実 API と macOS の GUI が必要な以下の項目は、まだ一度も実行していません。実際の Gmail アカウントで確認してください。
 
 ### 認証・初期設定
 - [ ] `qivmi setup` の対話フロー（gcloud ありの自動作成と、gcloud なしの手動案内の両方）

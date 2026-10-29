@@ -4,7 +4,7 @@ GitHub リポジトリや Homebrew tap を用意しなくても、手元の Mac 
 
 ## 0. 前提
 
-- Xcode Command Line Tools、Rust（stable）、Node.js 20 以上
+- Xcode Command Line Tools、Rust（stable）、Node.js 22.23.4 以降（Node.js 20 以前は CVE-2026-111497 の修正がないため不可）
 - 依存関係のインストール：`npm install`
 
 ## 1. 開発モードで起動（おすすめ）
