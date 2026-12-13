@@ -45,7 +45,7 @@ thiserror = "2"
 base64 = "0.22"
 sha2 = "0.10"
 rand = "0.8"
-dirs = "5"
+dirs = "7"
 url = "2"
 futures = "0.3"
 
