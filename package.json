@@ -21,7 +21,7 @@
     "@tauri-apps/plugin-opener": "^2.5.0",
     "@tauri-apps/plugin-window-state": "^2.4.0",
     "@tiptap/extension-image": "^3.0.0",
-    "@tiptap/extension-link": "^3.0.0",
+    "@tiptap/extension-link": "^3.35.2",
     "@tiptap/extension-placeholder": "^3.0.0",
     "@tiptap/react": "^3.0.0",
     "@tiptap/starter-kit": "^3.0.0",
